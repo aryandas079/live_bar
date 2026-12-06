@@ -1,6 +1,5 @@
-using System;
 using System.Diagnostics;
-using System.IO;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -9,621 +8,589 @@ using System.Windows.Threading;
 
 namespace WindowsLive.Services;
 
-public class WindowsClockTimerInfo
-{
-    public string Key { get; set; } = string.Empty;
-    public string Name { get; set; } = "Timer";
-    public TimeSpan Duration { get; set; }
-    public TimeSpan RemainingTime { get; set; }
-    public DateTime EndTime { get; set; }
-    public bool IsRunning { get; set; }
-}
+public sealed record WindowsClockTimerInfo(string Key, string Name, TimeSpan RemainingTime, bool IsRunning);
 
-public class WindowsClockWatcherService
+public sealed class WindowsClockWatcherService
 {
-    public event Action<WindowsClockTimerInfo?>? TimerStateChanged;
+    private const string PackageFamily = "Microsoft.WindowsAlarms_8wekyb3d8bbwe";
+    private const string PlayPauseId = "TimerPlayPauseButton";
+    private const string ResetId = "TimerResetButton";
+    private static readonly string[] CountdownFormats = [@"h\:mm\:ss", @"hh\:mm\:ss", @"m\:ss", @"mm\:ss"];
+    private static readonly Regex SpokenCountdown = new(
+        @"^(?:(?<hours>[0-9]+) hours?\s+)?(?:(?<minutes>[0-9]+) minutes?\s+)?(?<seconds>[0-9]+) seconds?$",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    private readonly Dispatcher _dispatcher;
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _pollTimer;
-    private WindowsClockTimerInfo? _activeTimer = null;
-    private const string PackageFamilyName = "Microsoft.WindowsAlarms_8wekyb3d8bbwe";
-    private readonly string _settingsFilePath;
+    private readonly SemaphoreSlim _clockAccess = new(1, 1);
+    private DateTime _nextSettingsRead;
+    private DateTime _nextWindowSearch;
+    private IntPtr _clockWindow;
+    private DateTime _lastSeen;
+    private DateTime _estimatedEnd;
 
-    private AutomationElement? _cachedPauseBtn = null;
-    private AutomationElement? _cachedStartBtn = null;
-    private AutomationElement? _cachedResetBtn = null;
+    public event Action<WindowsClockTimerInfo?>? TimerStateChanged;
+    public WindowsClockTimerInfo? ActiveTimer { get; private set; }
+    public bool HasActiveTimer => ActiveTimer != null;
 
-    private static readonly Regex TimeRegex = new Regex(@"(?<!\d)\d{1,2}:\d{2}(?::\d{2})?(?!\d)", RegexOptions.Compiled);
+    private sealed record TimerCard(
+        WindowsClockTimerInfo Timer, AutomationElement PlayPause, AutomationElement Reset, bool IsActive);
 
-    public WindowsClockTimerInfo? ActiveTimer => _activeTimer;
-    public bool HasActiveTimer => _activeTimer != null && _activeTimer.RemainingTime.TotalSeconds > 0;
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-
-    [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
-    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+    private sealed record ClockSnapshot(
+        IReadOnlyList<TimerCard>? Cards, IReadOnlyList<WindowsClockTimerInfo>? SavedTimers, DateTime ObservedAt);
 
     public WindowsClockWatcherService()
     {
-        _dispatcher = Dispatcher.CurrentDispatcher;
-        string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        _settingsFilePath = Path.Combine(localAppData, "Packages", PackageFamilyName, "Settings", "settings.dat");
-
-        _pollTimer = new DispatcherTimer
+        _pollTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
-            // Keep a responsive local countdown without polling the Clock UI
-            // and publishing timer updates several times per second.
-            Interval = TimeSpan.FromMilliseconds(500)
+            Interval = TimeSpan.FromMilliseconds(200)
         };
-        _pollTimer.Tick += (s, e) => PollTimers();
+        _pollTimer.Tick += async (_, _) => await PollAsync();
     }
 
     public void Start()
     {
-        App.Log("WindowsClockWatcherService started");
-        PollTimers();
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.BeginInvoke(Start);
+            return;
+        }
+
         _pollTimer.Start();
     }
 
-    private void PollTimers()
+    private async Task PollAsync()
     {
+        if (!_clockAccess.Wait(0)) return;
         try
         {
-            // If we have an active running timer, decrement remaining time smoothly
-            if (_activeTimer != null && _activeTimer.IsRunning)
-            {
-                int previousDisplayedSecond = GetDisplayedSecond(_activeTimer.RemainingTime);
-                var remaining = _activeTimer.EndTime - DateTime.Now;
-                if (remaining.TotalSeconds <= 0)
-                {
-                    _activeTimer.RemainingTime = TimeSpan.Zero;
-                    _activeTimer.IsRunning = false;
-                    TimerStateChanged?.Invoke(_activeTimer);
-                    _activeTimer = null;
-                    return;
-                }
-                else
-                {
-                    _activeTimer.RemainingTime = remaining;
-                    if (GetDisplayedSecond(remaining) != previousDisplayedSecond)
-                    {
-                        TimerStateChanged?.Invoke(_activeTimer);
-                    }
-                }
-            }
-
-            // 1. Try to sync directly with Windows Clock UI
-            bool syncedViaUI = TrySyncWithClockUI();
-
-            // 2. Fall back to UWP settings
-            if (!syncedViaUI)
-            {
-                ReadClockSettings();
-            }
+            var snapshot = await Task.Run(ReadSnapshot);
+            await _dispatcher.InvokeAsync(() => ApplySnapshot(snapshot));
         }
         catch (Exception ex)
         {
-            App.Log($"WindowsClockWatcherService PollTimers error: {ex.Message}");
+            App.Log($"Windows Clock timer sync failed: {ex.Message}");
+        }
+        finally
+        {
+            _clockAccess.Release();
         }
     }
 
-    private static IntPtr FindClockWindowHandle()
+    public async Task<bool> ControlActiveTimerAsync(WindowsClockTimerInfo timer, bool cancel)
     {
-        var proc = Process.GetProcessesByName("Time");
-        uint timePid = proc.Length > 0 ? (uint)proc[0].Id : 0;
-        IntPtr foundHwnd = IntPtr.Zero;
-
-        EnumWindows((hWnd, lParam) =>
-        {
-            if (timePid != 0)
-            {
-                GetWindowThreadProcessId(hWnd, out uint pid);
-                if (pid == timePid)
-                {
-                    foundHwnd = hWnd;
-                    return false;
-                }
-            }
-
-            var sbClass = new StringBuilder(256);
-            GetClassName(hWnd, sbClass, 256);
-            string cls = sbClass.ToString();
-            if (cls == "ApplicationFrameWindow" || cls.Contains("Window") || cls.Contains("WinUI"))
-            {
-                var sbTitle = new StringBuilder(256);
-                GetWindowText(hWnd, sbTitle, 256);
-                string title = sbTitle.ToString();
-                if (title.Contains("Clock", StringComparison.OrdinalIgnoreCase) ||
-                    title.Contains("Alarms", StringComparison.OrdinalIgnoreCase))
-                {
-                    foundHwnd = hWnd;
-                    return false;
-                }
-            }
-            return true;
-        }, IntPtr.Zero);
-
-        return foundHwnd;
-    }
-
-    private bool TrySyncWithClockUI()
-    {
+        // Polling and commands both read Clock on a worker thread. Keep the displayed
+        // timer as the command target even if a different card starts meanwhile.
+        await _clockAccess.WaitAsync();
         try
         {
-            IntPtr hWnd = FindClockWindowHandle();
-            if (hWnd == IntPtr.Zero) return false;
-
-            AutomationElement clockWindow = AutomationElement.FromHandle(hWnd);
-            if (clockWindow == null) return false;
-
-            // Find all buttons in Clock window
-            var buttonCondition = new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button);
-            var buttons = clockWindow.FindAll(TreeScope.Descendants, buttonCondition);
-
-            AutomationElement? activePause = null;
-            AutomationElement? activeStart = null;
-            AutomationElement? activeReset = null;
-            string? activeTimeString = null;
-            string? activeTimerName = null;
-            bool isRunning = false;
-
-            // 1. Check for running timer (Button with Name="Pause")
-            foreach (AutomationElement btn in buttons)
+            var result = await Task.Run(() => ControlTimer(timer, cancel));
+            await _dispatcher.InvokeAsync(() => ApplySnapshot(result.Snapshot));
+            if (!result.Confirmed)
             {
-                try
-                {
-                    string name = btn.Current.Name ?? string.Empty;
-                    string aid = btn.Current.AutomationId ?? string.Empty;
-
-                    if (name.Contains("Pause", StringComparison.OrdinalIgnoreCase) ||
-                        aid.IndexOf("Pause", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        activePause = btn;
-                        isRunning = true;
-                        ExtractCardDetails(btn, out activeTimeString, out activeReset, out activeTimerName);
-                        break;
-                    }
-                }
-                catch { }
+                App.Log("Windows Clock did not confirm the requested timer action.");
             }
 
-            // 2. If no running timer, check for paused timer (Enabled "Reset" button)
-            if (activePause == null)
-            {
-                foreach (AutomationElement btn in buttons)
-                {
-                    try
-                    {
-                        string name = btn.Current.Name ?? string.Empty;
-                        string aid = btn.Current.AutomationId ?? string.Empty;
-
-                    if ((name.Contains("Reset", StringComparison.OrdinalIgnoreCase) ||
-                             aid.IndexOf("Reset", StringComparison.OrdinalIgnoreCase) >= 0) &&
-                            btn.Current.IsEnabled)
-                        {
-                            activeReset = btn;
-                            isRunning = false;
-                            ExtractCardDetailsForReset(btn, out activeTimeString, out activeStart, out activeTimerName);
-                            if (!string.IsNullOrEmpty(activeTimeString))
-                            {
-                                break;
-                            }
-                        }
-                    }
-                    catch { }
-                }
-            }
-
-            _cachedPauseBtn = activePause;
-            _cachedStartBtn = activeStart;
-            _cachedResetBtn = activeReset;
-
-            if (!string.IsNullOrEmpty(activeTimeString) && TryParseTimerTime(activeTimeString, out TimeSpan remaining))
-            {
-                var resolved = new WindowsClockTimerInfo
-                {
-                    Key = "UIAutomationClockTimer",
-                    Name = UwpResourceResolver.Clean(activeTimerName, "Timer"),
-                    Duration = remaining,
-                    RemainingTime = remaining,
-                    EndTime = DateTime.Now + remaining,
-                    IsRunning = isRunning
-                };
-
-                bool changed = _activeTimer == null ||
-                               _activeTimer.IsRunning != resolved.IsRunning ||
-                               Math.Abs((_activeTimer.RemainingTime - resolved.RemainingTime).TotalSeconds) > 1.5;
-
-                if (changed)
-                {
-                    _activeTimer = resolved;
-                    App.Log($"Windows Clock timer detected: {resolved.Name}, remaining={resolved.RemainingTime:c}, running={resolved.IsRunning}");
-                    TimerStateChanged?.Invoke(_activeTimer);
-                }
-                return true;
-            }
-            else if (activePause == null && activeReset == null)
-            {
-                if (_activeTimer != null && _activeTimer.Key == "UIAutomationClockTimer")
-                {
-                    _activeTimer = null;
-                    TimerStateChanged?.Invoke(null);
-                }
-            }
+            return result.Confirmed;
         }
         catch (Exception ex)
         {
-            App.Log($"TrySyncWithClockUI error: {ex.Message}");
+            App.Log($"Windows Clock timer action failed: {ex.Message}");
+            return false;
         }
-        return false;
+        finally
+        {
+            _clockAccess.Release();
+        }
     }
 
-    private static void ExtractCardDetails(AutomationElement actionBtn, out string? timeStr, out AutomationElement? resetBtn, out string? timerName)
+    private (ClockSnapshot Snapshot, bool Confirmed) ControlTimer(WindowsClockTimerInfo target, bool cancel)
     {
-        FindTimerCardDetails(actionBtn, out timeStr, out resetBtn, out timerName);
-    }
-
-    private static void ExtractCardDetailsForReset(AutomationElement resetBtn, out string? timeStr, out AutomationElement? startBtn, out string? timerName)
-    {
-        FindTimerCardDetails(resetBtn, out timeStr, out startBtn, out timerName);
-    }
-
-    private static void FindTimerCardDetails(AutomationElement actionBtn, out string? timeStr, out AutomationElement? relatedActionBtn, out string? timerName)
-    {
-        timeStr = null;
-        relatedActionBtn = null;
-        timerName = null;
-
+        ClockSnapshot snapshot = ReadSnapshot();
         try
         {
-            var actionBounds = actionBtn.Current.BoundingRectangle;
-            double actionCenterX = actionBounds.Left + actionBounds.Width / 2.0;
-            double actionCenterY = actionBounds.Top + actionBounds.Height / 2.0;
-            double bestScore = double.MaxValue;
-
-            // The countdown can be a sibling several UIA levels above the Pause
-            // button, so search upward, but only accept time text spatially associated
-            // with this button. This prevents unrelated clock labels elsewhere in
-            // the app from being mistaken for a running timer.
-            AutomationElement? scope = TreeWalker.ControlViewWalker.GetParent(actionBtn);
-            for (int depth = 0; scope != null && depth < 8; depth++)
+            if (snapshot.Cards == null)
             {
-                var texts = scope.FindAll(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
-                foreach (AutomationElement txt in texts)
+                var window = GetClockWindow();
+                if (window == IntPtr.Zero || IsIconic(window))
                 {
-                    try
-                    {
-                        string val = txt.Current.Name ?? string.Empty;
-                        var match = TimeRegex.Match(val);
-                        if (match.Success)
-                        {
-                            var textBounds = txt.Current.BoundingRectangle;
-                            if (textBounds.IsEmpty || textBounds.Width <= 0 || textBounds.Height <= 0) continue;
-
-                            double textCenterX = textBounds.Left + textBounds.Width / 2.0;
-                            double textCenterY = textBounds.Top + textBounds.Height / 2.0;
-                            double deltaX = Math.Abs(textCenterX - actionCenterX);
-                            double deltaY = Math.Abs(textCenterY - actionCenterY);
-                            if (deltaX > 240 || deltaY > 280) continue;
-
-                            double score = (deltaX * deltaX) + (deltaY * deltaY * 0.35);
-                            if (score < bestScore)
-                            {
-                                bestScore = score;
-                                timeStr = match.Value;
-                                timerName = "Timer";
-                            }
-                        }
-                    }
-                    catch { }
+                    if (window == IntPtr.Zero) ActivateClock();
+                    else ShowWindowAsync(window, 9); // SW_RESTORE
                 }
 
-                if (timeStr != null)
+                bool selectedTimerPage = false;
+                snapshot = WaitFor(snapshot, view =>
                 {
-                    var buttons = scope.FindAll(TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
-                    foreach (AutomationElement button in buttons)
+                    if (view.Cards != null) return true;
+
+                    window = GetClockWindow();
+                    if (!selectedTimerPage && window != IntPtr.Zero && !IsIconic(window))
                     {
                         try
                         {
-                            if (button == actionBtn) continue;
-                            string name = button.Current.Name ?? string.Empty;
-                            string id = button.Current.AutomationId ?? string.Empty;
-                            if (name.Contains("Reset", StringComparison.OrdinalIgnoreCase) ||
-                                name.Contains("Start", StringComparison.OrdinalIgnoreCase) ||
-                                name.Contains("Play", StringComparison.OrdinalIgnoreCase) ||
-                                id.Contains("Reset", StringComparison.OrdinalIgnoreCase) ||
-                                id.Contains("Start", StringComparison.OrdinalIgnoreCase))
-                            {
-                                relatedActionBtn = button;
-                                break;
-                            }
+                            selectedTimerPage = TrySelectTimerPage(window);
                         }
-                        catch { }
+                        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException)
+                        {
+                            // The frame may be restored before its UIA provider is ready.
+                        }
                     }
-                    return;
-                }
+                    return false;
+                }, timeoutMilliseconds: 4000);
+            }
 
-                scope = TreeWalker.ControlViewWalker.GetParent(scope);
+            var card = FindCard(snapshot.Cards, target);
+            if (card == null || !card.IsActive) return (snapshot, false);
+
+            // Clock disables Reset on versions that require pausing before resetting.
+            if (cancel && !card.Reset.Cached.IsEnabled && card.Timer.IsRunning)
+            {
+                if (!TryInvoke(card.PlayPause)) return (snapshot, false);
+                snapshot = WaitFor(snapshot, view => FindCard(view.Cards, card.Timer) is { IsActive: true, Timer.IsRunning: false });
+                card = FindCard(snapshot.Cards, card.Timer);
+                if (card == null || !card.IsActive || card.Timer.IsRunning) return (snapshot, false);
+            }
+
+            if (!cancel && card.Timer.IsRunning != target.IsRunning)
+            {
+                return (snapshot, true);
+            }
+
+            if (!TryInvoke(cancel ? card.Reset : card.PlayPause)) return (snapshot, false);
+
+            bool DidChange(ClockSnapshot view)
+            {
+                var updated = FindCard(view.Cards, card.Timer);
+                return cancel
+                    ? updated is { IsActive: false }
+                    : updated is { IsActive: true } && updated.Timer.IsRunning != target.IsRunning;
+            }
+
+            snapshot = WaitFor(snapshot, DidChange);
+            return (snapshot, DidChange(snapshot));
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Windows Clock timer action failed: {ex.Message}");
+            return (ReadSnapshot(), false);
+        }
+    }
+
+    private ClockSnapshot WaitFor(ClockSnapshot snapshot, Func<ClockSnapshot, bool> condition, int timeoutMilliseconds = 1250)
+    {
+        var wait = Stopwatch.StartNew();
+        while (!condition(snapshot) && wait.ElapsedMilliseconds < timeoutMilliseconds)
+        {
+            Thread.Sleep(45);
+            snapshot = ReadSnapshot();
+        }
+
+        return snapshot;
+    }
+
+    private static void ActivateClock()
+    {
+        var manager = (IApplicationActivationManager)new ApplicationActivationManager();
+        try
+        {
+            manager.ActivateApplication(PackageFamily + "!App", null, 0, out _);
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(manager);
+        }
+    }
+
+    private static TimerCard? FindCard(IReadOnlyList<TimerCard>? cards, WindowsClockTimerInfo target)
+    {
+        if (cards == null) return null;
+        var match = cards.FirstOrDefault(card => card.Timer.Key == target.Key);
+        if (match != null) return match;
+
+        // A page rebuild, or switching from saved state to the live UI, can
+        // change a card's UI Automation runtime ID. Only retarget a unique name.
+        var namedCards = cards.Where(card => card.Timer.Name == target.Name).Take(2).ToArray();
+        return namedCards.Length == 1 ? namedCards[0] : null;
+    }
+
+    private static bool TryInvoke(AutomationElement button)
+    {
+        if (!button.Cached.IsEnabled ||
+            !button.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
+        {
+            return false;
+        }
+
+        ((InvokePattern)pattern).Invoke();
+        return true;
+    }
+
+    private ClockSnapshot ReadSnapshot()
+    {
+        IReadOnlyList<TimerCard>? cards = null;
+        try
+        {
+            IntPtr window = GetClockWindow();
+            if (window != IntPtr.Zero && !IsIconic(window))
+            {
+                cards = ReadTimerCards(window);
             }
         }
-        catch { }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException)
+        {
+            // Clock can replace its accessibility tree while navigating or closing.
+        }
+
+        IReadOnlyList<WindowsClockTimerInfo>? saved = null;
+        var now = DateTime.UtcNow;
+        if (cards == null && now >= _nextSettingsRead)
+        {
+            _nextSettingsRead = now.AddSeconds(1);
+            saved = ReadSavedTimers(now);
+        }
+
+        return new ClockSnapshot(cards, saved, now);
     }
 
-    private static bool IsTimeFormat(string val)
+    private void ApplySnapshot(ClockSnapshot snapshot)
     {
-        if (string.IsNullOrWhiteSpace(val)) return false;
-        return TimeRegex.IsMatch(val.Trim());
+        var previous = ActiveTimer;
+        WindowsClockTimerInfo? timer = previous;
+
+        if (snapshot.Cards is { } cards)
+        {
+            var displayed = previous == null ? null : FindCard(cards, previous);
+            timer = displayed is { IsActive: true } ? displayed.Timer
+                : cards.FirstOrDefault(card => card.IsActive && card.Timer.IsRunning)?.Timer
+                    ?? cards.FirstOrDefault(card => card.IsActive)?.Timer;
+        }
+        else if (snapshot.SavedTimers is { } saved)
+        {
+            var matches = previous == null ? [] : saved
+                .Where(item => item.Key == previous.Key || item.Name == previous.Name).Take(2).ToArray();
+
+            timer = matches.Length == 1 ? matches[0] : saved.FirstOrDefault(item => item.IsRunning) ?? saved.FirstOrDefault();
+        }
+        else if (timer?.IsRunning == true)
+        {
+            var remaining = _estimatedEnd - snapshot.ObservedAt;
+            timer = remaining > TimeSpan.Zero ? timer with { RemainingTime = remaining } : null;
+        }
+        else if (timer != null && _clockWindow == IntPtr.Zero && snapshot.ObservedAt - _lastSeen > TimeSpan.FromSeconds(3))
+        {
+            timer = null;
+        }
+
+        if (timer != null && (snapshot.Cards != null || snapshot.SavedTimers != null))
+        {
+            _lastSeen = snapshot.ObservedAt;
+            _estimatedEnd = snapshot.ObservedAt + timer.RemainingTime;
+        }
+
+        ActiveTimer = timer;
+        if (previous?.Key != timer?.Key || previous?.IsRunning != timer?.IsRunning ||
+            DisplaySeconds(previous) != DisplaySeconds(timer))
+        {
+            if (previous?.Key != timer?.Key || previous?.IsRunning != timer?.IsRunning)
+            {
+                App.Log(timer == null ? "Windows Clock timer cleared."
+                    : $"Windows Clock timer synchronized: running={timer.IsRunning}, remaining={timer.RemainingTime:c}");
+            }
+            TimerStateChanged?.Invoke(timer);
+        }
     }
 
-    private static bool TryParseTimerTime(string str, out TimeSpan result)
+    private static int DisplaySeconds(WindowsClockTimerInfo? timer) =>
+        timer == null ? 0 : Math.Max(1, (int)timer.RemainingTime.TotalSeconds);
+
+    private static bool TrySelectTimerPage(IntPtr window)
     {
-        result = TimeSpan.Zero;
-        if (string.IsNullOrWhiteSpace(str)) return false;
-        str = str.Trim();
-        var parts = str.Split(':');
-        if (parts.Length == 3 && int.TryParse(parts[0], out int h) && int.TryParse(parts[1], out int m) && int.TryParse(parts[2], out int s))
+        var nav = AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "TimerButton"));
+        if (nav?.TryGetCurrentPattern(SelectionItemPattern.Pattern, out var selection) == true)
         {
-            result = new TimeSpan(h, m, s);
+            ((SelectionItemPattern)selection).Select();
             return true;
         }
-        if (parts.Length == 2 && int.TryParse(parts[0], out int mins) && int.TryParse(parts[1], out int secs))
+
+        if (nav?.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke) == true)
         {
-            result = new TimeSpan(0, mins, secs);
+            ((InvokePattern)invoke).Invoke();
             return true;
         }
+
         return false;
     }
 
-    private void ReadClockSettings()
+    private static IReadOnlyList<TimerCard>? ReadTimerCards(IntPtr window)
     {
-        try
+        var request = new CacheRequest { TreeScope = TreeScope.Element | TreeScope.Descendants };
+        request.Add(AutomationElement.NameProperty);
+        request.Add(AutomationElement.AutomationIdProperty);
+        request.Add(AutomationElement.IsEnabledProperty);
+        var root = AutomationElement.FromHandle(window).GetUpdatedCache(request);
+
+        var cards = new List<TimerCard>();
+        IReadOnlyList<WindowsClockTimerInfo>? saved = null;
+        foreach (var card in Descendants(root).Where(element => element.Cached.AutomationId == "TimerViewGrid"))
         {
-            var appData = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily(PackageFamilyName);
-            if (appData == null || appData.LocalSettings == null) return;
+            var controls = Descendants(card).ToLookup(element => element.Cached.AutomationId);
+            var playPause = controls[PlayPauseId].FirstOrDefault();
+            var reset = controls[ResetId].FirstOrDefault();
+            var value = controls["TimerValueText"].FirstOrDefault()?.Cached.Name;
+            if (playPause == null || reset == null || string.IsNullOrWhiteSpace(value)) continue;
 
-            if (!appData.LocalSettings.Containers.ContainsKey("Timers")) return;
-
-            var timersContainer = appData.LocalSettings.Containers["Timers"];
-            WindowsClockTimerInfo? latestRunning = null;
-            WindowsClockTimerInfo? latestPaused = null;
-
-            foreach (var pair in timersContainer.Values)
+            var name = UwpResourceResolver.Clean(controls["TimerNameText"].FirstOrDefault()?.Cached.Name, "Timer");
+            bool running = controls["FinishTimeText"].Any() ||
+                (playPause.Cached.Name?.EndsWith("Pause", StringComparison.OrdinalIgnoreCase) ?? false);
+            bool active = running || reset.Cached.IsEnabled;
+            if (!TryParseCountdown(value, out var remaining) && active)
             {
-                if (pair.Value is Windows.Storage.ApplicationDataCompositeValue comp)
-                {
-                    string name = UwpResourceResolver.Clean(comp.ContainsKey("Name") ? comp["Name"]?.ToString() : null, "Timer");
-                    long durationTicks = comp.ContainsKey("Duration") && comp["Duration"] != null ? Convert.ToInt64(comp["Duration"]) : 0;
-                    long remainingTicks = comp.ContainsKey("RemainingTime") && comp["RemainingTime"] != null ? Convert.ToInt64(comp["RemainingTime"]) : 0;
-                    long startTicks = comp.ContainsKey("StartTime") && comp["StartTime"] != null ? Convert.ToInt64(comp["StartTime"]) : 0;
-
-                    if (durationTicks > 0)
-                    {
-                        var duration = TimeSpan.FromTicks(durationTicks);
-
-                        // Running state: StartTime > 0
-                        if (startTicks > 0)
-                        {
-                            DateTime startTime = DateTime.FromFileTimeUtc(startTicks);
-                            TimeSpan initialRemaining = remainingTicks > 0 ? TimeSpan.FromTicks(remainingTicks) : duration;
-                            TimeSpan elapsed = DateTime.UtcNow - startTime;
-
-                            if (elapsed >= TimeSpan.Zero && elapsed < initialRemaining)
-                            {
-                                var currentRemaining = initialRemaining - elapsed;
-                                latestRunning = new WindowsClockTimerInfo
-                                {
-                                    Key = pair.Key,
-                                    Name = name,
-                                    Duration = duration,
-                                    RemainingTime = currentRemaining,
-                                    EndTime = DateTime.Now + currentRemaining,
-                                    IsRunning = true
-                                };
-                                break;
-                            }
-                        }
-                        // Paused state: StartTime == 0 and RemainingTime > 0
-                        else if (remainingTicks > 0 && remainingTicks < durationTicks)
-                        {
-                            var remaining = TimeSpan.FromTicks(remainingTicks);
-                            latestPaused = new WindowsClockTimerInfo
-                            {
-                                Key = pair.Key,
-                                Name = name,
-                                Duration = duration,
-                                RemainingTime = remaining,
-                                EndTime = DateTime.Now + remaining,
-                                IsRunning = false
-                            };
-                        }
-                    }
-                }
+                // The accessibility provider localizes its spoken countdown. Use
+                // Clock's saved numeric value when the live text cannot be parsed.
+                saved ??= ReadSavedTimers(DateTime.UtcNow) ?? [];
+                var matches = saved.Where(timer => timer.Name == name && timer.IsRunning == running).Take(2).ToArray();
+                if (matches.Length == 1) remaining = matches[0].RemainingTime;
+                else continue;
             }
 
-            var resolvedTimer = latestRunning ?? latestPaused;
-
-            if (resolvedTimer != null)
-            {
-                bool changed = _activeTimer == null ||
-                               _activeTimer.Key != resolvedTimer.Key ||
-                               _activeTimer.IsRunning != resolvedTimer.IsRunning ||
-                               Math.Abs((_activeTimer.RemainingTime - resolvedTimer.RemainingTime).TotalSeconds) > 1.5;
-
-                if (changed)
-                {
-                    _activeTimer = resolvedTimer;
-                    TimerStateChanged?.Invoke(_activeTimer);
-                }
-            }
-            else if (_activeTimer != null && _activeTimer.Key != "UIAutomationClockTimer")
-            {
-                _activeTimer = null;
-                TimerStateChanged?.Invoke(null);
-            }
+            string key = "clock:" + string.Join(".", playPause.GetRuntimeId());
+            cards.Add(new TimerCard(new WindowsClockTimerInfo(key, name, remaining, running), playPause, reset,
+                active && remaining > TimeSpan.Zero));
         }
-        catch (Exception ex)
+
+        return cards.Count > 0 ? cards : null;
+    }
+
+    private static IEnumerable<AutomationElement> Descendants(AutomationElement scope)
+    {
+        foreach (AutomationElement child in scope.CachedChildren)
         {
-            App.Log($"WindowsClockWatcherService ReadClockSettings error: {ex.Message}");
+            yield return child;
+            foreach (var descendant in Descendants(child))
+            {
+                yield return descendant;
+            }
         }
     }
 
-    private static int GetDisplayedSecond(TimeSpan remaining) =>
-        Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
-
-    public void PauseActiveTimer()
+    private static bool TryParseCountdown(string value, out TimeSpan remaining)
     {
-        App.Log("WindowsClockWatcherService: PauseActiveTimer called");
+        if (TimeSpan.TryParseExact(value, CountdownFormats, CultureInfo.InvariantCulture, out remaining)) return true;
+
+        var match = SpokenCountdown.Match(value);
+        if (!match.Success) return false;
+        int.TryParse(match.Groups["hours"].Value, out int hours);
+        int.TryParse(match.Groups["minutes"].Value, out int minutes);
+        int.TryParse(match.Groups["seconds"].Value, out int seconds);
+        remaining = new TimeSpan(hours, minutes, seconds);
+        return true;
+    }
+
+
+    private static IReadOnlyList<WindowsClockTimerInfo>? ReadSavedTimers(DateTime now)
+    {
         try
         {
-            if (_cachedPauseBtn != null)
+            var appData = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily(PackageFamily);
+            if (!appData.LocalSettings.Containers.TryGetValue("Timers", out var container)) return null;
+
+            var timers = new List<WindowsClockTimerInfo>();
+            foreach (var entry in container.Values)
             {
-                if (_cachedPauseBtn.GetCurrentPattern(InvokePattern.Pattern) is InvokePattern inv)
+                if (entry.Value is not Windows.Storage.ApplicationDataCompositeValue saved) continue;
+                var duration = TimeSpan.FromTicks(ReadTicks(saved, "Duration"));
+                var remaining = TimeSpan.FromTicks(ReadTicks(saved, "RemainingTime"));
+                long started = ReadTicks(saved, "StartTime");
+                bool running = started > 0;
+                if (running)
                 {
-                    inv.Invoke();
-                    App.Log("WindowsClockWatcherService: Pause invoked via UI Automation");
+                    var elapsed = now - DateTime.FromFileTimeUtc(started);
+                    if (elapsed < TimeSpan.Zero) continue;
+                    remaining = (remaining > TimeSpan.Zero ? remaining : duration) - elapsed;
                 }
+                else if (remaining >= duration)
+                {
+                    continue; // Preset exists, but has never started or has already been reset.
+                }
+
+                if (remaining <= TimeSpan.Zero) continue;
+                saved.TryGetValue("Name", out var name);
+                timers.Add(new WindowsClockTimerInfo(entry.Key,
+                    UwpResourceResolver.Clean(name?.ToString(), "Timer"), remaining, running));
             }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"PauseActiveTimer UIAutomation invoke error: {ex.Message}");
-        }
 
-        PauseStorageTimer();
-
-        if (_activeTimer != null)
+            return timers;
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
-            _activeTimer.IsRunning = false;
-            TimerStateChanged?.Invoke(_activeTimer);
+            return null;
         }
     }
 
-    public void ResumeActiveTimer()
+    private static long ReadTicks(Windows.Storage.ApplicationDataCompositeValue values, string key) =>
+        values.TryGetValue(key, out var value) && value is long ticks ? ticks : 0;
+
+    private IntPtr GetClockWindow()
     {
-        App.Log("WindowsClockWatcherService: ResumeActiveTimer called");
+        if (_clockWindow != IntPtr.Zero && IsWindow(_clockWindow)) return _clockWindow;
+        _clockWindow = IntPtr.Zero;
+        var now = DateTime.UtcNow;
+        if (now < _nextWindowSearch) return IntPtr.Zero;
+        _nextWindowSearch = now.AddMilliseconds(500);
+
+        var processes = Process.GetProcessesByName("Time");
+        var clockPids = new HashSet<uint>();
+        foreach (var process in processes)
+        {
+            using (process) clockPids.Add((uint)process.Id);
+        }
+        if (clockPids.Count == 0) return IntPtr.Zero;
+
+        IntPtr standaloneWindow = IntPtr.Zero;
+        EnumWindows((window, _) =>
+        {
+            if (!IsWindowVisible(window) && !IsIconic(window)) return true;
+            var className = new StringBuilder(64);
+            GetClassName(window, className, className.Capacity);
+            if (className.ToString() != "ApplicationFrameWindow")
+            {
+                GetWindowThreadProcessId(window, out uint pid);
+                if (standaloneWindow == IntPtr.Zero && clockPids.Contains(pid))
+                {
+                    standaloneWindow = window;
+                }
+                return true;
+            }
+
+            // Prefer the shell's Clock frame over auxiliary windows owned by
+            // Time.exe. Clock can detach its content from this frame on minimize.
+            bool isClock = IsClockAppFrame(window);
+            if (!isClock)
+            {
+                EnumChildWindows(window, (child, _) =>
+                {
+                    GetWindowThreadProcessId(child, out uint childPid);
+                    isClock = clockPids.Contains(childPid);
+                    return !isClock;
+                }, IntPtr.Zero);
+            }
+
+            if (isClock) _clockWindow = window;
+            return !isClock;
+        }, IntPtr.Zero);
+
+        if (_clockWindow == IntPtr.Zero) _clockWindow = standaloneWindow;
+        return _clockWindow;
+    }
+
+    private static bool IsClockAppFrame(IntPtr window)
+    {
+        var interfaceId = typeof(IPropertyStore).GUID;
+        if (SHGetPropertyStoreForWindow(window, in interfaceId, out var store) < 0) return false;
+
         try
         {
-            if (_cachedStartBtn != null)
+            var appIdKey = new PropertyKey(new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), 5);
+            store.GetValue(in appIdKey, out var value);
+            try
             {
-                if (_cachedStartBtn.GetCurrentPattern(InvokePattern.Pattern) is InvokePattern inv)
-                {
-                    inv.Invoke();
-                    App.Log("WindowsClockWatcherService: Resume invoked via UI Automation");
-                }
+                return value.Type == (ushort)VarEnum.VT_LPWSTR &&
+                    string.Equals(Marshal.PtrToStringUni(value.Pointer), PackageFamily + "!App",
+                        StringComparison.OrdinalIgnoreCase);
+            }
+            finally
+            {
+                PropVariantClear(ref value);
             }
         }
-        catch (Exception ex)
+        catch (COMException)
         {
-            App.Log($"ResumeActiveTimer UIAutomation invoke error: {ex.Message}");
+            return false;
         }
-
-        ResumeStorageTimer();
-
-        if (_activeTimer != null)
+        finally
         {
-            _activeTimer.IsRunning = true;
-            _activeTimer.EndTime = DateTime.Now + _activeTimer.RemainingTime;
-            TimerStateChanged?.Invoke(_activeTimer);
+            Marshal.ReleaseComObject(store);
         }
     }
 
-    public void CancelCurrentTimer()
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct PropertyKey(Guid format, uint property)
     {
-        App.Log("WindowsClockWatcherService: CancelCurrentTimer called");
-        try
-        {
-            if (_cachedResetBtn != null)
-            {
-                if (_cachedResetBtn.GetCurrentPattern(InvokePattern.Pattern) is InvokePattern inv)
-                {
-                    inv.Invoke();
-                    App.Log("WindowsClockWatcherService: Reset invoked via UI Automation");
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"CancelCurrentTimer UIAutomation invoke error: {ex.Message}");
-        }
-
-        CancelStorageTimer();
-
-        _activeTimer = null;
-        TimerStateChanged?.Invoke(null);
+        private readonly Guid _format = format;
+        private readonly uint _property = property;
     }
 
-    private void PauseStorageTimer()
+    [StructLayout(LayoutKind.Explicit)]
+    private struct PropVariant
     {
-        if (_activeTimer == null || _activeTimer.Key == "UIAutomationClockTimer") return;
-        try
+        [FieldOffset(0)] public ushort Type;
+        [FieldOffset(8)] public IntPtr Pointer;
+        [FieldOffset(8)] private CountedArray _array;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CountedArray
         {
-            var appData = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily(PackageFamilyName);
-            if (appData?.LocalSettings?.Containers.ContainsKey("Timers") == true)
-            {
-                var timersContainer = appData.LocalSettings.Containers["Timers"];
-                if (timersContainer.Values.ContainsKey(_activeTimer.Key) &&
-                    timersContainer.Values[_activeTimer.Key] is Windows.Storage.ApplicationDataCompositeValue comp)
-                {
-                    comp["RemainingTime"] = _activeTimer.RemainingTime.Ticks;
-                    comp["StartTime"] = 0L;
-                    comp["__Updated"] = DateTime.UtcNow.ToFileTimeUtc();
-                    timersContainer.Values[_activeTimer.Key] = comp;
-                }
-            }
+            public uint Count;
+            public IntPtr Pointer;
         }
-        catch { }
     }
 
-    private void ResumeStorageTimer()
+    [ComImport]
+    [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
     {
-        if (_activeTimer == null || _activeTimer.Key == "UIAutomationClockTimer") return;
-        try
-        {
-            var appData = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily(PackageFamilyName);
-            if (appData?.LocalSettings?.Containers.ContainsKey("Timers") == true)
-            {
-                var timersContainer = appData.LocalSettings.Containers["Timers"];
-                if (timersContainer.Values.ContainsKey(_activeTimer.Key) &&
-                    timersContainer.Values[_activeTimer.Key] is Windows.Storage.ApplicationDataCompositeValue comp)
-                {
-                    comp["StartTime"] = DateTime.UtcNow.ToFileTimeUtc();
-                    comp["__Updated"] = DateTime.UtcNow.ToFileTimeUtc();
-                    timersContainer.Values[_activeTimer.Key] = comp;
-                }
-            }
-        }
-        catch { }
+        void GetCount(out uint count);
+        void GetAt(uint index, out PropertyKey key);
+        void GetValue(in PropertyKey key, out PropVariant value);
     }
 
-    private void CancelStorageTimer()
+    [DllImport("shell32.dll")]
+    private static extern int SHGetPropertyStoreForWindow(IntPtr window, in Guid interfaceId, out IPropertyStore store);
+
+    [DllImport("ole32.dll")]
+    private static extern int PropVariantClear(ref PropVariant value);
+
+    private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr window, EnumWindowsProc callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindowAsync(IntPtr window, int command);
+
+    [ComImport]
+    [Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+    private class ApplicationActivationManager;
+
+    [ComImport]
+    [Guid("2E941141-7F97-4756-BA1D-9DECDE894A3D")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationActivationManager
     {
-        if (_activeTimer == null || _activeTimer.Key == "UIAutomationClockTimer") return;
-        try
-        {
-            var appData = Windows.Management.Core.ApplicationDataManager.CreateForPackageFamily(PackageFamilyName);
-            if (appData?.LocalSettings?.Containers.ContainsKey("Timers") == true)
-            {
-                var timersContainer = appData.LocalSettings.Containers["Timers"];
-                if (timersContainer.Values.ContainsKey(_activeTimer.Key) &&
-                    timersContainer.Values[_activeTimer.Key] is Windows.Storage.ApplicationDataCompositeValue comp)
-                {
-                    comp["StartTime"] = 0L;
-                    comp["RemainingTime"] = 0L;
-                    comp["__Updated"] = DateTime.UtcNow.ToFileTimeUtc();
-                    timersContainer.Values[_activeTimer.Key] = comp;
-                }
-            }
-        }
-        catch { }
+        void ActivateApplication(
+            [MarshalAs(UnmanagedType.LPWStr)] string appUserModelId,
+            [MarshalAs(UnmanagedType.LPWStr)] string? arguments,
+            uint options,
+            out uint processId);
     }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr window, StringBuilder className, int maxCount);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 }

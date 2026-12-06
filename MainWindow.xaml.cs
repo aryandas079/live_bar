@@ -159,9 +159,9 @@ public partial class MainWindow : Window
     private const double AlarmHoverWidth = 430.0;
     private const double ExpandedWidth = 460.0;
     private const double ExpandedHeight = 86.0;
-    private static readonly TimeSpan HoverExitGracePeriod = TimeSpan.FromMilliseconds(75);
-    private static readonly TimeSpan DockResizeDuration = TimeSpan.FromMilliseconds(145);
-    private static readonly TimeSpan DockContentFadeDuration = TimeSpan.FromMilliseconds(65);
+    private static readonly TimeSpan HoverExitGracePeriod = TimeSpan.FromMilliseconds(95);
+    private static readonly TimeSpan DockResizeDuration = TimeSpan.FromMilliseconds(240);
+    private static readonly TimeSpan DockContentFadeDuration = TimeSpan.FromMilliseconds(120);
 
     private bool _isExplicitExit = false;
     private uint _msgTaskbarCreated = 0;
@@ -364,6 +364,10 @@ public partial class MainWindow : Window
             {
                 baseWidth = CompactNotificationWidth;
             }
+            else if (IsAnyTimerActive)
+            {
+                baseWidth = (_isTimerHovered || IsDisplayedTimerPaused) ? 260.0 : 185.0;
+            }
             else if (IsScreenRecordingActive)
             {
                 baseWidth = _screenRecordingService?.IsPaused == true ? 215.0 : 195.0;
@@ -372,10 +376,6 @@ public partial class MainWindow : Window
             {
                 baseWidth = (_voiceRecordingService?.IsPaused == true || _isVoiceRecHovered) ? 235.0 : 185.0;
             }
-            else if (IsAnyTimerActive)
-            {
-                baseWidth = (_isTimerHovered || (_windowsClockService.HasActiveTimer && !_windowsClockService.ActiveTimer!.IsRunning)) ? 220.0 : 180.0;
-            }
             else if (IsMusicActive)
             {
                 baseWidth = CompactMediaWidth;
@@ -383,11 +383,6 @@ public partial class MainWindow : Window
                 {
                     baseWidth += 18.0;
                 }
-            }
-            else if (IsWifiActivityActive)
-            {
-                string net = CompactWifiStatusText.Text ?? "Wi-Fi";
-                baseWidth = Math.Clamp(140.0 + (net.Length * 8.0), 185.0, 270.0);
             }
             else if (_isPrivacyIndicatorActive && (_settingsService?.Current.EnablePrivacyDots ?? true))
             {
@@ -605,7 +600,7 @@ public partial class MainWindow : Window
 
             _unlockAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromSeconds(3.0)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _unlockAlertTimer.Tick += (s, e) =>
             {
@@ -627,7 +622,7 @@ public partial class MainWindow : Window
 
             _silentRingAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromSeconds(3.0)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _silentRingAlertTimer.Tick += (s, e) =>
             {
@@ -649,7 +644,7 @@ public partial class MainWindow : Window
 
             _dndAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromSeconds(3.0)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _dndAlertTimer.Tick += (s, e) =>
             {
@@ -671,7 +666,7 @@ public partial class MainWindow : Window
 
             _nightModeAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromSeconds(4.0)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _nightModeAlertTimer.Tick += (s, e) =>
             {
@@ -729,7 +724,7 @@ public partial class MainWindow : Window
 
             _powerModeAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
             {
-                Interval = TimeSpan.FromSeconds(3.0)
+                Interval = TimeSpan.FromSeconds(5.0)
             };
             _powerModeAlertTimer.Tick += (s, e) =>
             {
@@ -1634,7 +1629,8 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (activeOps == 1 || _isIncomingCallActive || _isNotificationAlertActive || _isChargingAlertActive)
+            if ((activeOps == 1 && !IsAnyTimerActive) || _isIncomingCallActive || _isNotificationAlertActive || _isChargingAlertActive ||
+                (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard))
             {
                 ExpandDock(fromHover: true);
             }
@@ -1706,6 +1702,12 @@ public partial class MainWindow : Window
         {
             if (!_isExpanded)
             {
+                if (CompactLiveTimerView.Visibility == Visibility.Visible)
+                {
+                    _isTimerHovered = !_isTimerHovered;
+                    UpdateTimerHoverPresentation();
+                    return;
+                }
                 ExpandDock();
             }
             else if (_activeCategory == IslandCategory.IdleClockWeather && IdleWeatherSettingsPanel.Visibility != Visibility.Visible)
@@ -1769,6 +1771,10 @@ public partial class MainWindow : Window
         else if (IsMusicActive)
         {
             _activeCategory = IslandCategory.MediaPlayback;
+        }
+        else if (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard)
+        {
+            _activeCategory = IslandCategory.LiveClipboard;
         }
         else
         {
@@ -1891,9 +1897,12 @@ public partial class MainWindow : Window
         if ((double)IslandContainer.GetAnimationBaseValue(property) == target) return;
 
         double current = (double)IslandContainer.GetValue(property);
+        IEasingFunction ease = target > current
+            ? new BackEase { Amplitude = 0.12, EasingMode = EasingMode.EaseOut }
+            : new QuarticEase { EasingMode = EasingMode.EaseOut };
         var animation = new DoubleAnimation(current, target, DockResizeDuration)
         {
-            EasingFunction = new ExponentialEase { Exponent = 5.5, EasingMode = EasingMode.EaseOut },
+            EasingFunction = ease,
             FillBehavior = FillBehavior.Stop
         };
         Timeline.SetDesiredFrameRate(animation, 120);
@@ -4002,36 +4011,11 @@ public partial class MainWindow : Window
         });
     }
 
-    private void OnFocusTimerTick()
-    {
-        Dispatcher.Invoke(() =>
-        {
-            FocusCountdownText.Text = $"{FormatRemainingTime(_focusService.Remaining)} remaining";
-            FocusToggleButton.Content = _focusService.IsRunning ? "Pause" : "Resume";
-            UpdateTimerPillCountdown();
+    private bool _timerCommandPending;
+    private string? _presentedClockTimer;
+    private bool _presentedTimerRunning;
 
-            // Update pause/play icon state in the compact pill
-            if (_focusService.IsRunning)
-            {
-                CompactTimerPauseBar1.Visibility = Visibility.Visible;
-                CompactTimerPauseBar2.Visibility = Visibility.Visible;
-                CompactTimerPlayTriangle.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                CompactTimerPauseBar1.Visibility = Visibility.Collapsed;
-                CompactTimerPauseBar2.Visibility = Visibility.Collapsed;
-                CompactTimerPlayTriangle.Visibility = Visibility.Visible;
-            }
-
-            UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        });
-    }
+    private void OnFocusTimerTick() => Dispatcher.Invoke(() => RefreshTimerPresentation());
 
     private void CompactLiveTimerView_MouseEnter(object sender, MouseEventArgs e)
     {
@@ -4045,142 +4029,82 @@ public partial class MainWindow : Window
         UpdateTimerHoverPresentation();
     }
 
-    private void UpdateTimerHoverPresentation()
-    {
-        if (!IsAnyTimerActive) return;
-        bool isPaused = false;
-        if (_windowsClockService.HasActiveTimer)
-        {
-            isPaused = !(_windowsClockService.ActiveTimer?.IsRunning ?? false);
-        }
-        else
-        {
-            isPaused = !_focusService.IsRunning && _focusService.Remaining.TotalSeconds > 0;
-        }
+    private bool IsDisplayedTimerPaused =>
+        _windowsClockService.ActiveTimer is { } clockTimer ? !clockTimer.IsRunning
+            : !_focusService.IsRunning && _focusService.Remaining > TimeSpan.Zero;
 
-        if (_isTimerHovered || isPaused)
-        {
-            CompactTimerControlsPanel.Visibility = Visibility.Visible;
-            CompactTimerBackgroundIcon.Visibility = Visibility.Collapsed;
-            if (isPaused)
-            {
-                CompactTimerPauseBar1.Visibility = Visibility.Collapsed;
-                CompactTimerPauseBar2.Visibility = Visibility.Collapsed;
-                CompactTimerPlayTriangle.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                CompactTimerPauseBar1.Visibility = Visibility.Visible;
-                CompactTimerPauseBar2.Visibility = Visibility.Visible;
-                CompactTimerPlayTriangle.Visibility = Visibility.Collapsed;
-            }
-        }
-        else
-        {
-            CompactTimerControlsPanel.Visibility = Visibility.Collapsed;
-            CompactTimerBackgroundIcon.Visibility = Visibility.Visible;
-        }
-        AnimateCompactActivityState();
+    private void UpdateTimerHoverPresentation(bool animate = true)
+    {
+        bool showControls = IsAnyTimerActive && (_isTimerHovered || IsDisplayedTimerPaused);
+        CompactTimerControlsPanel.Visibility = showControls ? Visibility.Visible : Visibility.Collapsed;
+        CompactTimerBackgroundIcon.Visibility = showControls ? Visibility.Collapsed : Visibility.Visible;
+        CompactTimerLabel.Visibility = showControls ? Visibility.Visible : Visibility.Collapsed;
+        CompactLiveTimerCountdownText.FontSize = showControls ? 18.0 : 15.5;
+        if (animate) AnimateCompactActivityState();
     }
 
-    private void HandleTimerPauseResumeToggle()
+    private async Task HandleTimerCommandAsync(FrameworkElement source, bool cancel)
     {
-        if (_windowsClockService.HasActiveTimer)
+        if (_timerCommandPending || !IsAnyTimerActive) return;
+
+        if (_windowsClockService.ActiveTimer is { } clockTimer)
         {
-            if (_windowsClockService.ActiveTimer?.IsRunning == true)
+            _timerCommandPending = true;
+            try
             {
-                _windowsClockService.PauseActiveTimer();
-                FocusToggleButton.Content = "Resume";
-                if (MultiOpTimerToggleBtn != null) MultiOpTimerToggleBtn.Content = "Resume";
-                CompactTimerPauseBar1.Visibility = Visibility.Collapsed;
-                CompactTimerPauseBar2.Visibility = Visibility.Collapsed;
-                CompactTimerPlayTriangle.Visibility = Visibility.Visible;
+                if (!await _windowsClockService.ControlActiveTimerAsync(clockTimer, cancel))
+                {
+                    await Dispatcher.InvokeAsync(() => ShowClockControlFeedback(source));
+                }
             }
-            else
+            finally
             {
-                _windowsClockService.ResumeActiveTimer();
-                FocusToggleButton.Content = "Pause";
-                if (MultiOpTimerToggleBtn != null) MultiOpTimerToggleBtn.Content = "Pause";
-                CompactTimerPauseBar1.Visibility = Visibility.Visible;
-                CompactTimerPauseBar2.Visibility = Visibility.Visible;
-                CompactTimerPlayTriangle.Visibility = Visibility.Collapsed;
+                await Dispatcher.InvokeAsync(() => _timerCommandPending = false);
             }
+        }
+        else if (cancel)
+        {
+            _focusService.Stop();
         }
         else if (_focusService.IsRunning)
         {
             _focusService.Pause();
-            FocusToggleButton.Content = "Resume";
-            if (MultiOpTimerToggleBtn != null) MultiOpTimerToggleBtn.Content = "Resume";
-            CompactTimerPauseBar1.Visibility = Visibility.Collapsed;
-            CompactTimerPauseBar2.Visibility = Visibility.Collapsed;
-            CompactTimerPlayTriangle.Visibility = Visibility.Visible;
         }
-        else if (_focusService.Remaining.TotalSeconds > 0)
+        else
         {
             _focusService.Resume();
-            FocusToggleButton.Content = "Pause";
-            if (MultiOpTimerToggleBtn != null) MultiOpTimerToggleBtn.Content = "Pause";
-            CompactTimerPauseBar1.Visibility = Visibility.Visible;
-            CompactTimerPauseBar2.Visibility = Visibility.Visible;
-            CompactTimerPlayTriangle.Visibility = Visibility.Collapsed;
         }
-        UpdateTimerHoverPresentation();
-        UpdateTimerPillCountdown();
-        UpdateCompactViewVisibility();
-        if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
+    }
+
+    private static void ShowClockControlFeedback(FrameworkElement source)
+    {
+        if (!source.IsVisible) return;
+
+        var feedback = new System.Windows.Controls.ToolTip
         {
-            UpdateMultiOperationsUI();
-        }
-    }
-
-    private void CompactTimerPauseBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        HandleTimerPauseResumeToggle();
-    }
-
-    private void CompactTimerPauseBtn_PreviewMouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        HandleTimerPauseResumeToggle();
-    }
-
-    private void MultiOpTimerToggleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        HandleTimerPauseResumeToggle();
-    }
-
-    private void HandleTimerCancel()
-    {
-        _windowsClockService.CancelCurrentTimer();
-        _focusService.Stop();
-        if (_isExpanded && (_activeCategory == IslandCategory.FocusTimer || _activeCategory == IslandCategory.MultiOperations))
+            Content = "Open the Timer page in Windows Clock and try again.",
+            PlacementTarget = source,
+            IsOpen = true
+        };
+        var dismiss = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
+        dismiss.Tick += (_, _) =>
         {
-            if (_activeCategory == IslandCategory.FocusTimer)
-            {
-                CollapseDock();
-            }
-            else
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        }
-        UpdateCompactViewVisibility();
-        AnimateCompactActivityState();
+            dismiss.Stop();
+            feedback.IsOpen = false;
+        };
+        dismiss.Start();
     }
 
-    private void CompactTimerCancelBtn_Click(object sender, RoutedEventArgs e)
+    private async void CompactTimerPauseBtn_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        HandleTimerCancel();
+        await HandleTimerCommandAsync((FrameworkElement)sender, cancel: false);
     }
 
-    private void CompactTimerCancelBtn_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    private async void CompactTimerCancelBtn_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        HandleTimerCancel();
+        await HandleTimerCommandAsync((FrameworkElement)sender, cancel: true);
     }
 
     private void AnimateCompactActivityState()
@@ -4192,75 +4116,73 @@ public partial class MainWindow : Window
 
     private void OnWindowsClockTimerChanged(WindowsClockTimerInfo? info)
     {
-        Dispatcher.Invoke(() =>
+        if (!_settingsService.Current.EnableTimersAndAlarms) return;
+
+        bool activityChanged = _presentedClockTimer != info?.Key || _presentedTimerRunning != (info?.IsRunning ?? false);
+        if (info != null && _presentedClockTimer == null)
         {
-            if (!_settingsService.Current.EnableTimersAndAlarms) return;
-            if (info != null && (info.IsRunning || info.RemainingTime.TotalSeconds > 0))
+            if (_isExpanded && _activeCategory == IslandCategory.IdleClockWeather)
             {
-                ShowDockSmooth();
-                WindowHelper.EnsureTopMost(this);
-
-                string formattedTimer = FormatRemainingTime(info.RemainingTime);
-                FocusCountdownText.Text = $"{formattedTimer} remaining";
-                FocusTimerTitleText.Text = string.IsNullOrWhiteSpace(info.Name) ? "Timer Active" : $"{info.Name} Active";
-
-                if (info.IsRunning)
-                {
-                    CompactTimerPauseBar1.Visibility = Visibility.Visible;
-                    CompactTimerPauseBar2.Visibility = Visibility.Visible;
-                    CompactTimerPlayTriangle.Visibility = Visibility.Collapsed;
-                    FocusToggleButton.Content = "Pause";
-                }
-                else
-                {
-                    CompactTimerPauseBar1.Visibility = Visibility.Collapsed;
-                    CompactTimerPauseBar2.Visibility = Visibility.Collapsed;
-                    CompactTimerPlayTriangle.Visibility = Visibility.Visible;
-                    FocusToggleButton.Content = "Resume";
-                }
+                CollapseDock();
             }
+            ShowDockSmooth();
+        }
 
-            UpdateTimerPillCountdown();
+        _presentedClockTimer = info?.Key;
+        _presentedTimerRunning = info?.IsRunning ?? false;
+        RefreshTimerPresentation(activityChanged);
+    }
+
+    private void RefreshTimerPresentation(bool refreshLayout = true)
+    {
+        UpdateTimerPillCountdown();
+
+        if (_isExpanded && _activeCategory == IslandCategory.FocusTimer && !IsAnyTimerActive)
+        {
+            CollapseDock();
+        }
+        else if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
+        {
+            UpdateMultiOperationsUI();
+            if (refreshLayout) AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
+        }
+
+        if (refreshLayout)
+        {
+            UpdateTimerHoverPresentation(animate: false);
             UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        });
+        }
     }
 
     private static string FormatRemainingTime(TimeSpan remaining)
     {
-        int totalSeconds = Math.Max(0, (int)Math.Ceiling(remaining.TotalSeconds));
+        int totalSeconds = remaining > TimeSpan.Zero ? Math.Max(1, (int)remaining.TotalSeconds) : 0;
         int hours = totalSeconds / 3600;
         int minutes = (totalSeconds % 3600) / 60;
         int seconds = totalSeconds % 60;
 
         return hours > 0
             ? $"{hours}:{minutes:D2}:{seconds:D2}"
-            : $"{totalSeconds / 60}:{seconds:D2}";
+            : $"{minutes:D2}:{seconds:D2}";
     }
 
     private void UpdateTimerPillCountdown()
     {
-        TimeSpan? remaining = null;
         var clockTimer = _windowsClockService.ActiveTimer;
-        if (_windowsClockService.HasActiveTimer && clockTimer != null)
-        {
-            remaining = clockTimer.RemainingTime;
-        }
-        else if (_focusService.IsRunning && _focusService.Remaining > TimeSpan.Zero)
-        {
-            remaining = _focusService.Remaining;
-        }
+        string formatted = FormatRemainingTime(clockTimer?.RemainingTime ?? _focusService.Remaining);
+        bool paused = IsDisplayedTimerPaused;
+        string action = paused ? "Resume" : "Pause";
 
-        if (remaining.HasValue)
-        {
-            string formatted = FormatRemainingTime(remaining.Value);
-            CompactLiveTimerCountdownText.Text = formatted;
-            DetachedTimerCountdownText.Text = formatted;
-        }
+        FocusCountdownText.Text = formatted;
+        FocusTimerTitleText.Text = "Timer";
+        FocusToggleButton.Content = action;
+        CompactLiveTimerCountdownText.Text = formatted;
+        DetachedTimerCountdownText.Text = formatted;
+        CompactTimerPauseBar1.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
+        CompactTimerPauseBar2.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
+        CompactTimerPlayTriangle.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(CompactTimerPauseBtn, $"{action} timer");
+        CompactTimerPauseBtn.ToolTip = $"{action} timer";
     }
 
     private static readonly double[] BaseWaveProfile = { 4.5, 7.5, 13.0, 11.0, 6.0, 13.5, 17.0, 13.0, 7.5, 4.5, 8.0, 12.0, 4.5 };
@@ -4909,18 +4831,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FocusToggleButton_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        HandleTimerPauseResumeToggle();
-    }
-
-    private void FocusCancelButton_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        HandleTimerCancel();
-    }
-
     private void HardwareBrightnessSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (IsLoaded)
@@ -4954,7 +4864,8 @@ public partial class MainWindow : Window
     private void StartFocusTimerPreset_Click(object sender, RoutedEventArgs e)
     {
         _focusService.Start(25);
-        SwitchCategory(IslandCategory.FocusTimer);
+        CollapseDock();
+        UpdateCompactViewVisibility();
     }
 
     private void DismissNotifButton_Click(object sender, RoutedEventArgs e)
@@ -5150,6 +5061,7 @@ public partial class MainWindow : Window
     {
         CompactClockView.Visibility = Visibility.Collapsed;
         CompactClipboardFeedback.Visibility = Visibility.Collapsed;
+        CompactShelfView.Visibility = Visibility.Collapsed;
         CompactMediaView.Visibility = Visibility.Collapsed;
         CompactChargingView.Visibility = Visibility.Collapsed;
         CompactNotificationView.Visibility = Visibility.Collapsed;
@@ -5311,6 +5223,10 @@ public partial class MainWindow : Window
         {
             SplitLeadingMediaView.Visibility = Visibility.Visible;
         }
+        else if (IsAnyTimerActive)
+        {
+            CompactLiveTimerView.Visibility = Visibility.Visible;
+        }
         else if (IsScreenRecordingActive)
         {
             CompactScreenRecordingView.Visibility = Visibility.Visible;
@@ -5318,10 +5234,6 @@ public partial class MainWindow : Window
         else if (IsVoiceRecordingActive)
         {
             CompactVoiceRecordingView.Visibility = Visibility.Visible;
-        }
-        else if (IsAnyTimerActive)
-        {
-            CompactLiveTimerView.Visibility = Visibility.Visible;
         }
         else if (IsMusicActive)
         {
@@ -5331,12 +5243,13 @@ public partial class MainWindow : Window
         {
             CompactClipboardFeedback.Visibility = Visibility.Visible;
         }
-        else if (IsWifiActivityActive)
+        else if (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard)
         {
-            CompactWifiView.Visibility = Visibility.Visible;
+            CompactShelfCountText.Text = _shelfItems.Count == 1 ? "1 held" : $"{_shelfItems.Count} held";
+            CompactShelfView.Visibility = Visibility.Visible;
         }
 
-        SetWifiActivityAnimation(IsWifiActivityActive);
+        SetWifiActivityAnimation(_isWifiAlertActive && IsWifiActivityActive);
         UpdateNightModePillVisibility();
         UpdatePrivacyIndicatorsUI(_isCameraActive, _isMicrophoneActive);
 
@@ -5508,7 +5421,8 @@ public partial class MainWindow : Window
     private void Start15MinTimer_Click(object sender, RoutedEventArgs e)
     {
         _focusService.Start(5);
-        SwitchCategory(IslandCategory.FocusTimer);
+        CollapseDock();
+        UpdateCompactViewVisibility();
     }
 
     private void DetachedLeftContainer_MouseEnter(object sender, MouseEventArgs e)
@@ -5765,16 +5679,13 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (isCameraInUse || isMicInUse)
-            {
-                // In Maximized/FullScreen mode, only show privacy dots if dock is allowed to auto-show or hover-revealed
-                if (CanAutoShowDock)
-                {
-                    ShowDockSmooth();
-                    WindowHelper.EnsureTopMost(this);
-                }
-            }
             UpdatePrivacyIndicatorsUI(isCameraInUse, isMicInUse);
+
+            if ((isCameraInUse || isMicInUse) && CanAutoShowDock)
+            {
+                ShowDockSmooth();
+                WindowHelper.EnsureTopMost(this);
+            }
         });
     }
 
@@ -5826,21 +5737,34 @@ public partial class MainWindow : Window
                             !_isAlarmActive && !_isBluetoothAlertActive && !_isPowerModeAlertActive &&
                             !_isChargingAlertActive && !_isNotificationAlertActive && !_isIncomingCallActive && !_isUnlockAlertActive &&
                             !_isSilentRingAlertActive && !_isDndAlertActive && !_isNightModeAlertActive && !_isWifiAlertActive &&
-                            CompactClockView.Visibility != Visibility.Visible;
+                            CompactClockView.Visibility != Visibility.Visible &&
+                            CompactShelfView.Visibility != Visibility.Visible &&
+                            CompactClipboardFeedback.Visibility != Visibility.Visible;
 
-        PrivacyIndicatorPanel.Visibility = (anyActive && isBlankNotch) ? Visibility.Visible : Visibility.Collapsed;
         CameraPrivacyDot.Visibility = camVis;
         MicPrivacyDot.Visibility = micVis;
 
         if (anyActive && isBlankNotch)
         {
-            var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(180));
-            PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, anim);
+            bool wasCollapsed = PrivacyIndicatorPanel.Visibility != Visibility.Visible;
+            PrivacyIndicatorPanel.Visibility = Visibility.Visible;
+            if (wasCollapsed)
+            {
+                var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop };
+                PrivacyIndicatorPanel.Opacity = 1.0;
+                PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, anim);
+            }
+            else
+            {
+                PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, null);
+                PrivacyIndicatorPanel.Opacity = 1.0;
+            }
         }
-        else if (!anyActive)
+        else
         {
-            var anim = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(180));
-            PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, anim);
+            PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, null);
+            PrivacyIndicatorPanel.Opacity = 0.0;
+            PrivacyIndicatorPanel.Visibility = Visibility.Collapsed;
         }
 
         // Animate dock width to smoothly expand/contract
@@ -5968,12 +5892,32 @@ public partial class MainWindow : Window
 
     #region Open Clipboard Drag-and-Drop Interaction
 
-    private const double DragHoverWidth = 300.0;
-    private const double DragHoverHeight = 44.0;
+    private const double DragHoverWidth = 440.0;
+    private const double DragHoverHeight = 112.0;
+
+    private sealed class ShelfItem
+    {
+        public string DisplayName { get; init; } = "";
+        public string ToolTipText { get; init; } = "";
+        public string? FilePath { get; init; }
+        public string? TextContent { get; init; }
+        public System.Windows.Media.Imaging.BitmapSource? ImageContent { get; init; }
+        public System.Windows.Media.ImageSource? Thumbnail { get; init; }
+    }
+
+    private readonly System.Collections.ObjectModel.ObservableCollection<ShelfItem> _shelfItems = new();
+    private bool _isDraggingOutOfShelf;
+    private Point _shelfDragStartPoint;
+    private ShelfItem? _shelfDragCandidate;
 
     private void IslandContainer_PreviewDragEnter(object sender, DragEventArgs e)
     {
-        if (!_settingsService.Current.EnableDragDropClipboard) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
+        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         App.Log($"DragEnter: DataFormats={string.Join(", ", e.Data.GetFormats())}");
         e.Handled = true;
         _isDragActive = true;
@@ -5986,15 +5930,12 @@ public partial class MainWindow : Window
         ExpandedContainer.Visibility = Visibility.Collapsed;
         DetachedBubbleContainer.Visibility = Visibility.Collapsed;
         DetachedLeftContainer.Visibility = Visibility.Collapsed;
-        IslandContainer.BeginAnimation(WidthProperty, null);
-        IslandContainer.BeginAnimation(HeightProperty, null);
-        IslandContainer.Width = DragHoverWidth;
-        IslandContainer.Height = DragHoverHeight;
+        AnimateIslandDimension(WidthProperty, DragHoverWidth);
+        AnimateIslandDimension(HeightProperty, DragHoverHeight);
 
-        // Switch synchronously to the drag surface so no expanded/compact content can
-        // render beneath the success indicator during the WPF drop event sequence.
         DragDropFeedbackOverlay.Visibility = Visibility.Visible;
         DragDropFeedbackOverlay.Opacity = 1.0;
+        DragShelfIndicator.Visibility = Visibility.Visible;
         DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
         DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
 
@@ -6004,7 +5945,12 @@ public partial class MainWindow : Window
 
     private void IslandContainer_PreviewDragOver(object sender, DragEventArgs e)
     {
-        if (!_settingsService.Current.EnableDragDropClipboard) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
+        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         e.Handled = true;
         _isDragActive = true;
         UpdateDragHoverIndicators(e.GetPosition(IslandContainer));
@@ -6016,30 +5962,29 @@ public partial class MainWindow : Window
         double width = IslandContainer.ActualWidth > 0 ? IslandContainer.ActualWidth : DragHoverWidth;
         double ratio = Math.Clamp(pos.X / width, 0.0, 1.0);
 
-        if (ratio < 0.35)
+        DragShelfIndicator.Visibility = Visibility.Visible;
+        if (ratio < 0.24)
         {
-            // Hovering on Left Edge -> Show Green Tick + Copy
             DragCopyIndicator.Visibility = Visibility.Visible;
             DragShareIndicator.Visibility = Visibility.Collapsed;
+            DragShelfIndicator.Opacity = 0.45;
         }
-        else if (ratio > 0.65)
+        else if (ratio > 0.76)
         {
-            // Hovering on Right Edge -> Show Share Icon + Share
             DragCopyIndicator.Visibility = Visibility.Collapsed;
             DragShareIndicator.Visibility = Visibility.Visible;
+            DragShelfIndicator.Opacity = 0.45;
         }
         else
         {
-            // Middle zone -> Dock is enlarged and blank as requested
             DragCopyIndicator.Visibility = Visibility.Collapsed;
             DragShareIndicator.Visibility = Visibility.Collapsed;
+            DragShelfIndicator.Opacity = 1.0;
         }
     }
 
     private void IslandContainer_QueryContinueDrag(object sender, QueryContinueDragEventArgs e)
     {
-        // DragLeave is not a reliable cancel signal: Windows raises it while a valid drag
-        // crosses hit-test boundaries. Only restore the dock when WPF reports cancellation.
         if (_isDragActive && e.Action == DragAction.Cancel)
         {
             ResetDragDropState();
@@ -6048,7 +5993,12 @@ public partial class MainWindow : Window
 
     private void IslandContainer_PreviewDrop(object sender, DragEventArgs e)
     {
-        if (!_settingsService.Current.EnableDragDropClipboard) { e.Effects = DragDropEffects.None; e.Handled = true; return; }
+        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
         e.Handled = true;
         Point dropPos = e.GetPosition(IslandContainer);
         double width = IslandContainer.ActualWidth > 0 ? IslandContainer.ActualWidth : DragHoverWidth;
@@ -6056,25 +6006,255 @@ public partial class MainWindow : Window
         App.Log($"PreviewDrop: ratio={ratio:F2}, Pos=({dropPos.X:F1}, {dropPos.Y:F1}), Formats={string.Join(", ", e.Data.GetFormats())}");
 
         DragCopyIndicator.Visibility = Visibility.Collapsed;
+        DragShelfIndicator.Visibility = Visibility.Collapsed;
         DragShareIndicator.Visibility = Visibility.Collapsed;
+        DragShelfIndicator.Visibility = Visibility.Collapsed;
 
-        if (ratio < 0.35)
+        if (ratio < 0.24)
         {
-            // Left Edge Drop -> Copy to Windows Clipboard
             BeginDropFeedback();
             ExecuteCopyDrop(e.Data);
         }
-        else if (ratio > 0.65)
+        else if (ratio > 0.76)
         {
-            // Right Edge Drop -> Open Windows Share Menu
             BeginDropFeedback();
             ExecuteShareDrop(e.Data);
         }
         else
         {
-            // Dropped in neutral center -> collapse back
+            AddDroppedItemsToShelf(e.Data);
+        }
+    }
+
+    private void AddDroppedItemsToShelf(IDataObject data)
+    {
+        try
+        {
+            if (ShelfItemsList.ItemsSource == null)
+            {
+                ShelfItemsList.ItemsSource = _shelfItems;
+            }
+
+            bool added = false;
+
+            if (data.GetDataPresent(DataFormats.FileDrop))
+            {
+                if (data.GetData(DataFormats.FileDrop) is string[] files)
+                {
+                    foreach (string file in files)
+                    {
+                        if (string.IsNullOrWhiteSpace(file)) continue;
+                        if (_shelfItems.Any(i => string.Equals(i.FilePath, file, StringComparison.OrdinalIgnoreCase)))
+                            continue;
+
+                        System.Windows.Media.ImageSource? thumb = null;
+                        if (IsImageExtension(Path.GetExtension(file)) && File.Exists(file))
+                        {
+                            try
+                            {
+                                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                                bmp.BeginInit();
+                                bmp.DecodePixelWidth = 64;
+                                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+                                bmp.UriSource = new Uri(file);
+                                bmp.EndInit();
+                                bmp.Freeze();
+                                thumb = bmp;
+                            }
+                            catch { }
+                        }
+
+                        thumb ??= NotificationWatcherService.TryLoadShellIcon(file);
+
+                        string name = Path.GetFileName(file);
+                        if (string.IsNullOrWhiteSpace(name)) name = file;
+
+                        _shelfItems.Add(new ShelfItem
+                        {
+                            DisplayName = name,
+                            ToolTipText = file,
+                            FilePath = file,
+                            Thumbnail = thumb
+                        });
+                        added = true;
+                    }
+                }
+            }
+            else if (data.GetDataPresent(DataFormats.Bitmap))
+            {
+                if (data.GetData(DataFormats.Bitmap) is System.Windows.Media.Imaging.BitmapSource bmp)
+                {
+                    if (!bmp.IsFrozen) bmp.Freeze();
+                    _shelfItems.Add(new ShelfItem
+                    {
+                        DisplayName = $"Image {_shelfItems.Count + 1}",
+                        ToolTipText = "Dropped Image",
+                        ImageContent = bmp,
+                        Thumbnail = bmp
+                    });
+                    added = true;
+                }
+            }
+            else if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
+            {
+                string? text = (data.GetData(DataFormats.UnicodeText) as string) ?? (data.GetData(DataFormats.Text) as string);
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    string preview = text.Trim().Replace("\r", " ").Replace("\n", " ");
+                    _shelfItems.Add(new ShelfItem
+                    {
+                        DisplayName = preview.Length > 18 ? preview[..18] + "…" : preview,
+                        ToolTipText = text,
+                        TextContent = text,
+                        Thumbnail = NotificationWatcherService.TryLoadShellIcon(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\notepad.exe")
+                    });
+                    added = true;
+                }
+            }
+
+            _isDropFeedbackActive = false;
+            _isDragActive = false;
+            DragDropFeedbackOverlay.Visibility = Visibility.Collapsed;
+            UpdateShelfHeader();
+
+            if (added || _shelfItems.Count > 0)
+            {
+                _isExpanded = false;
+                ExpandDock(IslandCategory.LiveClipboard);
+            }
+            else
+            {
+                ResetDragDropState();
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"AddDroppedItemsToShelf error: {ex.Message}");
             ResetDragDropState();
         }
+    }
+
+    private void UpdateShelfHeader()
+    {
+        ShelfHeaderCountText.Text = _shelfItems.Count == 1 ? "1 item" : $"{_shelfItems.Count} items";
+    }
+
+    private void ShelfItemCard_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is ShelfItem item)
+        {
+            _shelfDragStartPoint = e.GetPosition(this);
+            _shelfDragCandidate = item;
+        }
+    }
+
+    private void ShelfItemCard_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _shelfDragCandidate == null) return;
+        Point pos = e.GetPosition(this);
+        if (Math.Abs(pos.X - _shelfDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(pos.Y - _shelfDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        ShelfItem item = _shelfDragCandidate;
+        _shelfDragCandidate = null;
+        if (sender is DependencyObject dragSource)
+        {
+            var dataObj = new DataObject();
+            if (!string.IsNullOrEmpty(item.FilePath))
+            {
+                dataObj.SetData(DataFormats.FileDrop, new[] { item.FilePath });
+            }
+            else if (item.ImageContent != null)
+            {
+                dataObj.SetData(DataFormats.Bitmap, item.ImageContent);
+            }
+            else if (!string.IsNullOrEmpty(item.TextContent))
+            {
+                dataObj.SetData(DataFormats.UnicodeText, item.TextContent);
+            }
+            else
+            {
+                return;
+            }
+
+            _isDraggingOutOfShelf = true;
+            try
+            {
+                DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Copy);
+            }
+            finally
+            {
+                _isDraggingOutOfShelf = false;
+            }
+        }
+    }
+
+    private void RemoveShelfItem_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is FrameworkElement fe && fe.Tag is ShelfItem item)
+        {
+            _shelfItems.Remove(item);
+            UpdateShelfHeader();
+            if (_shelfItems.Count == 0)
+            {
+                CollapseDock();
+                UpdateCompactViewVisibility();
+            }
+        }
+    }
+
+    private void ShelfCopyAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shelfItems.Count == 0) return;
+        try
+        {
+            var files = _shelfItems.Where(i => !string.IsNullOrEmpty(i.FilePath)).Select(i => i.FilePath!).ToArray();
+            if (files.Length > 0)
+            {
+                var col = new System.Collections.Specialized.StringCollection();
+                col.AddRange(files);
+                System.Windows.Clipboard.SetFileDropList(col);
+            }
+            else if (_shelfItems.FirstOrDefault(i => i.ImageContent != null) is { ImageContent: not null } imgItem)
+            {
+                System.Windows.Clipboard.SetImage(imgItem.ImageContent);
+            }
+            else
+            {
+                string joined = string.Join(Environment.NewLine, _shelfItems.Where(i => i.TextContent != null).Select(i => i.TextContent));
+                if (!string.IsNullOrEmpty(joined)) System.Windows.Clipboard.SetText(joined);
+            }
+
+            BeginDropFeedback();
+            DragCopiedSuccessIndicator.Visibility = Visibility.Visible;
+            CompleteDropFeedback();
+        }
+        catch (Exception ex)
+        {
+            App.Log($"ShelfCopyAll error: {ex.Message}");
+        }
+    }
+
+    private void ShelfShareAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (_shelfItems.Count == 0) return;
+        string? firstFile = _shelfItems.FirstOrDefault(i => !string.IsNullOrEmpty(i.FilePath))?.FilePath;
+        string? text = firstFile == null
+            ? string.Join(Environment.NewLine, _shelfItems.Where(i => i.TextContent != null).Select(i => i.TextContent))
+            : null;
+        OpenWindowsShareDialog(firstFile, text);
+    }
+
+    private void ShelfClear_Click(object sender, RoutedEventArgs e)
+    {
+        _shelfItems.Clear();
+        UpdateShelfHeader();
+        CollapseDock();
+        UpdateCompactViewVisibility();
     }
 
     private async void ExecuteCopyDrop(IDataObject data)
@@ -6396,6 +6576,7 @@ public partial class MainWindow : Window
         _isDragActive = false;
         DragDropFeedbackOverlay.Visibility = Visibility.Collapsed;
         DragCopyIndicator.Visibility = Visibility.Collapsed;
+        DragShelfIndicator.Visibility = Visibility.Collapsed;
         DragShareIndicator.Visibility = Visibility.Collapsed;
         DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
         DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
@@ -6426,6 +6607,7 @@ public partial class MainWindow : Window
         IslandContainer.Width = DragHoverWidth;
         IslandContainer.Height = DragHoverHeight;
         DragCopyIndicator.Visibility = Visibility.Collapsed;
+        DragShelfIndicator.Visibility = Visibility.Collapsed;
         DragShareIndicator.Visibility = Visibility.Collapsed;
         DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
         DragShareSuccessIndicator.Visibility = Visibility.Collapsed;

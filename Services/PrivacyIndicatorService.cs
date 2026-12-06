@@ -106,10 +106,9 @@ public class PrivacyIndicatorService
             try
             {
                 var procs = Process.GetProcessesByName(name);
-                if (procs.Length > 0)
-                {
-                    return true;
-                }
+                bool found = procs.Length > 0;
+                foreach (var p in procs) p.Dispose();
+                if (found) return true;
             }
             catch { }
         }

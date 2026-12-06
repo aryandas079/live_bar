@@ -1,4 +1,4 @@
-﻿<Window x:Class="WindowsLive.MainWindow"
+<Window x:Class="WindowsLive.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -13,7 +13,7 @@
         Topmost="True"
         ShowInTaskbar="False"
         ShowActivated="False"
-        Width="700" Height="260"
+        Width="700" Height="360"
         FontFamily="Segoe UI Variable Display, Segoe UI, Arial">
 
     <Grid x:Name="RootGrid" Background="Transparent" VerticalAlignment="Top" HorizontalAlignment="Center">
@@ -30,6 +30,7 @@
         <!-- Island Container -->
         <Grid x:Name="IslandContainer"
               Width="160" Height="36"
+              UseLayoutRounding="False"
               Background="Transparent"
               VerticalAlignment="Top"
               HorizontalAlignment="Center"
@@ -48,7 +49,7 @@
                                          Fill="#000000"
                                          StrokeThickness="0">
                 <controls:DynamicIslandNotch.Effect>
-                    <DropShadowEffect x:Name="IslandShadowEffect" Color="#000000" BlurRadius="18" Opacity="0.45" ShadowDepth="3" Direction="270" />
+                    <DropShadowEffect x:Name="IslandShadowEffect" Color="#000000" BlurRadius="18" Opacity="0.45" ShadowDepth="3" Direction="270" RenderingBias="Performance" />
                 </controls:DynamicIslandNotch.Effect>
             </controls:DynamicIslandNotch>
 
@@ -192,6 +193,11 @@
                 <TextBlock x:Name="CompactClipboardFeedback" Text="Copied to clipboard"
                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
                            FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                <StackPanel x:Name="CompactShelfView" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Margin="10,0,10,0">
+                    <ui:SymbolIcon Symbol="Folder24" FontSize="14" Foreground="{DynamicResource AccentColorBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="CompactShelfCountText" Text="1 held" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                </StackPanel>
 
                 <!-- 2. Media Mode: Matches Image 3 (disc icon left, animated equalizer right) -->
                 <Grid x:Name="CompactMediaView"
@@ -560,13 +566,12 @@
                                 Width="28" Height="28"
                                 Margin="0,0,6,0"
                                 Padding="0"
-                                Background="#26F59E0B"
-                                BorderBrush="#40F59E0B"
-                                BorderThickness="1"
+                                Background="#542D06"
+                                BorderBrush="Transparent"
+                                BorderThickness="0"
                                 Cursor="Hand"
                                 ToolTip="Pause / Resume Timer"
-                                Click="CompactTimerPauseBtn_Click"
-                                PreviewMouseDown="CompactTimerPauseBtn_PreviewMouseDown">
+                                Click="CompactTimerPauseBtn_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Template">
@@ -581,10 +586,10 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="PBorder" Property="Background" Value="#4DF59E0B" />
+                                                        <Setter TargetName="PBorder" Property="Background" Value="#6E3B08" />
                                                     </Trigger>
                                                     <Trigger Property="IsPressed" Value="True">
-                                                        <Setter TargetName="PBorder" Property="Background" Value="#66F59E0B" />
+                                                        <Setter TargetName="PBorder" Property="Background" Value="#85480A" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -592,27 +597,27 @@
                                     </Setter>
                                 </Style>
                             </Button.Style>
-                            <Viewbox x:Name="CompactTimerPauseGlyph" Width="10" Height="12" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Viewbox x:Name="CompactTimerPauseGlyph" Width="10" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="10" Height="12">
-                                    <!-- Amber Pause Bars (or Play Triangle) -->
-                                    <Rectangle x:Name="CompactTimerPauseBar1" Width="3" Height="11" Canvas.Left="0" Canvas.Top="0.5" RadiusX="1" RadiusY="1" Fill="#F59E0B" />
-                                    <Rectangle x:Name="CompactTimerPauseBar2" Width="3" Height="11" Canvas.Left="7" Canvas.Top="0.5" RadiusX="1" RadiusY="1" Fill="#F59E0B" />
-                                    <Path x:Name="CompactTimerPlayTriangle" Data="M 1,0.5 L 9,6 L 1,11.5 Z" Fill="#F59E0B" Visibility="Collapsed" />
+                                    <!-- Orange Pause Bars (or Play Triangle) -->
+                                    <Rectangle x:Name="CompactTimerPauseBar1" Width="3" Height="11" Canvas.Left="0.5" Canvas.Top="0.5" RadiusX="1.2" RadiusY="1.2" Fill="#FF9500" />
+                                    <Rectangle x:Name="CompactTimerPauseBar2" Width="3" Height="11" Canvas.Left="6.5" Canvas.Top="0.5" RadiusX="1.2" RadiusY="1.2" Fill="#FF9500" />
+                                    <Path x:Name="CompactTimerPlayTriangle" Data="M 1,0.5 L 9,6 L 1,11.5 Z" Fill="#FF9500" Visibility="Collapsed" />
                                 </Canvas>
                             </Viewbox>
                         </Button>
 
-                        <!-- Subtle Translucent Circular Close / Cancel Button (X) -->
+                        <!-- Gray Circular Close / Cancel Button (X) -->
                         <Button x:Name="CompactTimerCancelBtn"
                                 Width="28" Height="28"
                                 Padding="0"
-                                Background="#26FFFFFF"
-                                BorderBrush="#20FFFFFF"
-                                BorderThickness="1"
+                                Background="#5E5E62"
+                                BorderBrush="Transparent"
+                                BorderThickness="0"
                                 Cursor="Hand"
+                                AutomationProperties.Name="Cancel timer"
                                 ToolTip="Cancel Timer"
-                                Click="CompactTimerCancelBtn_Click"
-                                PreviewMouseDown="CompactTimerCancelBtn_PreviewMouseDown">
+                                Click="CompactTimerCancelBtn_Click">
                             <Button.Style>
                                 <Style TargetType="Button">
                                     <Setter Property="Template">
@@ -627,10 +632,10 @@
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="CBorder" Property="Background" Value="#40FFFFFF" />
+                                                        <Setter TargetName="CBorder" Property="Background" Value="#737378" />
                                                     </Trigger>
                                                     <Trigger Property="IsPressed" Value="True">
-                                                        <Setter TargetName="CBorder" Property="Background" Value="#66FFFFFF" />
+                                                        <Setter TargetName="CBorder" Property="Background" Value="#8A8A90" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -641,8 +646,8 @@
                             <Viewbox x:Name="CompactTimerCancelGlyph" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Canvas Width="10" Height="10">
                                     <!-- Clean Crisp White 'X' -->
-                                    <Line X1="1" Y1="1" X2="9" Y2="9" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                    <Line X1="9" Y1="1" X2="1" Y2="9" Stroke="White" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Line X1="1.2" Y1="1.2" X2="8.8" Y2="8.8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Line X1="8.8" Y1="1.2" X2="1.2" Y2="8.8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Canvas>
                             </Viewbox>
                         </Button>
@@ -660,17 +665,18 @@
                             </Canvas>
                         </Viewbox>
                         <TextBlock x:Name="CompactTimerLabel"
-                                   Text="Timer "
-                                   FontSize="15"
-                                   FontWeight="SemiBold"
-                                   Foreground="#F59E0B"
-                                   VerticalAlignment="Center"
+                                   Text="Timer"
+                                   FontSize="12.5"
+                                   FontWeight="Normal"
+                                   Foreground="#D97E18"
+                                   Margin="0,0,7,1"
+                                   VerticalAlignment="Bottom"
                                    Visibility="Collapsed" />
                         <TextBlock x:Name="CompactLiveTimerCountdownText"
-                                   Text="0:58"
-                                   FontSize="18"
+                                   Text="00:05"
+                                   FontSize="16"
                                    FontWeight="SemiBold"
-                                   Foreground="#F59E0B"
+                                   Foreground="#FF9500"
                                    VerticalAlignment="Center" />
                         <!-- Privacy Indicator Dots -->
                         <StackPanel x:Name="TimerPrivacyPanel"
@@ -1618,28 +1624,82 @@
                     </Grid>
 
                     <!-- ============================================== -->
-                    <!-- 4. FOCUS TIMER MODE (Image 4 pill)             -->
+                    <!-- 4. FOCUS TIMER MODE (Exact Pill Layout)        -->
                     <!-- ============================================== -->
-                    <Grid x:Name="ViewFocusTimer" Visibility="Collapsed" VerticalAlignment="Center" Margin="4,8,4,8">
+                    <Grid x:Name="ViewFocusTimer" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,6,6,6" MinWidth="240">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Focus Icon -->
-                        <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22" Background="#22D97706" BorderBrush="#44D97706" BorderThickness="1.5" Margin="0,0,12,0">
-                            <ui:SymbolIcon Symbol="Timer24" FontSize="20" Foreground="#D97706" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock x:Name="FocusTimerTitleText" Text="Timer Active" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock x:Name="FocusCountdownText" Text="0:58 remaining" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                        <!-- Left: Dark Amber Pause/Resume + Gray Cancel Circles -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="FocusToggleButton" Content="Pause" Width="32" Height="32" Padding="0" Margin="0,0,8,0"
+                                    Background="#542D06" Foreground="#FF9500" BorderThickness="0" Cursor="Hand"
+                                    ToolTip="Pause / Resume Timer" Click="CompactTimerPauseBtn_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="FTBorder" Background="{TemplateBinding Background}" CornerRadius="16">
+                                                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <StackPanel x:Name="PauseBars" Orientation="Horizontal">
+                                                                <Rectangle Width="3.2" Height="12" RadiusX="1.2" RadiusY="1.2" Fill="#FF9500" Margin="0,0,3,0" />
+                                                                <Rectangle Width="3.2" Height="12" RadiusX="1.2" RadiusY="1.2" Fill="#FF9500" />
+                                                            </StackPanel>
+                                                            <Path x:Name="PlayIcon" Data="M 1,0.5 L 10,6.5 L 1,12.5 Z" Fill="#FF9500" Visibility="Collapsed" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="Content" Value="Resume">
+                                                            <Setter TargetName="PauseBars" Property="Visibility" Value="Collapsed" />
+                                                            <Setter TargetName="PlayIcon" Property="Visibility" Value="Visible" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="FTBorder" Property="Background" Value="#6E3B08" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button x:Name="FocusCancelButton" Content="Cancel" Width="32" Height="32" Padding="0"
+                                    Background="#5E5E62" BorderThickness="0" Cursor="Hand"
+                                    ToolTip="Cancel Timer" Click="CompactTimerCancelBtn_Click">
+                                <Button.Style>
+                                    <Style TargetType="Button">
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="FCBorder" Background="{TemplateBinding Background}" CornerRadius="16">
+                                                        <Viewbox Width="11" Height="11" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Canvas Width="10" Height="10">
+                                                                <Line X1="1.2" Y1="1.2" X2="8.8" Y2="8.8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                                <Line X1="8.8" Y1="1.2" X2="1.2" Y2="8.8" Stroke="White" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                                            </Canvas>
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="FCBorder" Property="Background" Value="#737378" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button x:Name="FocusToggleButton" Content="Pause" Style="{StaticResource WinUI3IconButton}" Background="{DynamicResource SubtleHoverBrush}" Padding="12,5,12,5" Margin="0,0,6,0" Click="FocusToggleButton_Click" />
-                            <Button x:Name="FocusCancelButton" Content="Cancel" Style="{StaticResource WinUI3IconButton}" Background="{DynamicResource SubtleHoverBrush}" Padding="12,5,12,5" Click="FocusCancelButton_Click" />
+                        <!-- Right: Muted Orange "Timer" + Orange Countdown -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
+                            <TextBlock x:Name="FocusTimerTitleText" Text="Timer" FontSize="13" FontWeight="Normal" Foreground="#D97E18" Margin="0,0,8,1.5" VerticalAlignment="Bottom" />
+                            <TextBlock x:Name="FocusCountdownText" Text="00:05" FontSize="19" FontWeight="SemiBold" Foreground="#FF9500" VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
 
@@ -1703,17 +1763,70 @@
                     </Grid>
 
                     <!-- ============================================== -->
-                    <!-- 7. LIVE CLIPBOARD SHELF (Image 6)              -->
+                    <!-- 7. LIVE CLIPBOARD / DROP SHELF                 -->
                     <!-- ============================================== -->
-                    <Grid x:Name="ViewLiveClipboard" Visibility="Collapsed" VerticalAlignment="Center" Margin="4,8,4,8">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="18" Height="18" Margin="0,0,8,0">
-                                <Canvas Width="24" Height="24">
-                                    <Path Fill="#30D158" Data="M 9,16.17 L 4.83,12 L 3.41,13.41 L 9,19 L 21,7 L 19.59,5.59 Z" />
-                                </Canvas>
-                            </Viewbox>
-                            <TextBlock Text="Copied" FontSize="14" FontWeight="SemiBold" Foreground="#30D158" VerticalAlignment="Center" />
-                        </StackPanel>
+                    <Grid x:Name="ViewLiveClipboard" Visibility="Collapsed" VerticalAlignment="Center" Margin="8,4,8,4">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Shelf Header -->
+                        <Grid Grid.Row="0" Margin="2,0,2,8">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <ui:SymbolIcon Symbol="Folder24" FontSize="14" Foreground="{DynamicResource AccentColorBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Drop Shelf" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="ShelfHeaderCountText" Text="0 items" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Content="Copy All" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" Margin="0,0,4,0" FontSize="11.5" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfCopyAll_Click" />
+                                <Button Content="Share" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" Margin="0,0,4,0" FontSize="11.5" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfShareAll_Click" />
+                                <Button Content="Clear" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" FontSize="11.5" Foreground="#FF6961" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfClear_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Held Items Horizontal Shelf -->
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="88">
+                            <ItemsControl x:Name="ShelfItemsList">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <StackPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="88" Height="74" Margin="0,0,8,0" CornerRadius="11"
+                                                Background="{DynamicResource CardBackgroundBrush}"
+                                                BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1"
+                                                Cursor="Hand" ToolTip="{Binding ToolTipText}"
+                                                PreviewMouseLeftButtonDown="ShelfItemCard_MouseDown"
+                                                MouseMove="ShelfItemCard_MouseMove">
+                                            <Grid Margin="6">
+                                                <Button Width="16" Height="16" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        Background="#26FFFFFF" BorderThickness="0" Cursor="Hand"
+                                                        Tag="{Binding}" Click="RemoveShelfItem_Click" ToolTip="Remove">
+                                                    <Button.Resources>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="CornerRadius" Value="8" />
+                                                        </Style>
+                                                    </Button.Resources>
+                                                    <TextBlock Text="×" FontSize="11" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
+                                                </Button>
+
+                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,4,0,0">
+                                                    <Image Source="{Binding Thumbnail}" Width="30" Height="30" Stretch="Uniform" Margin="0,0,0,4" />
+                                                    <TextBlock Text="{Binding DisplayName}" FontSize="10.5" FontWeight="Medium"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               MaxWidth="74" TextTrimming="CharacterEllipsis"
+                                                               HorizontalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
                     </Grid>
 
                     <!-- ============================================== -->
@@ -1924,7 +2037,7 @@
                                             FontSize="12"
                                             FontWeight="SemiBold"
                                             Margin="0,0,6,0"
-                                            Click="MultiOpTimerToggleBtn_Click" />
+                                            Click="CompactTimerPauseBtn_Click" />
                                     <Button x:Name="MultiOpTimerCancelBtn"
                                             Content="Cancel"
                                             Style="{StaticResource WinUI3IconButton}"
@@ -2312,13 +2425,14 @@
                           Visibility="Collapsed"
                           VerticalAlignment="Center"
                           HorizontalAlignment="Stretch"
-                          Height="74">
+                          MinWidth="400"
+                          Height="76">
 
                         <!-- Panel 1: Live Clock, Date & Weather Display -->
-                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="14,0,14,0">
+                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="20,0,20,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" MinWidth="44" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
@@ -2349,7 +2463,10 @@
                                            Margin="1,2,0,0" />
                             </StackPanel>
 
-                            <!-- Right: Weather & Gear Icon -->
+                            <!-- Subtle Center Divider -->
+                            <Border Grid.Column="1" Width="1" Height="36" Background="#18FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+
+                            <!-- Right: Weather -->
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <!-- Weather Info (Clicking toggles °C / °F) -->
                                 <Border Cursor="Hand"
@@ -2357,9 +2474,9 @@
                                         Background="Transparent"
                                         MouseDown="WeatherTempToggle_MouseDown"
                                         VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <!-- Weather Icon -->
-                                        <Viewbox x:Name="IdleWeatherIconViewbox" Width="28" Height="28" Margin="0,0,8,0" VerticalAlignment="Center">
+                                        <Viewbox x:Name="IdleWeatherIconViewbox" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
                                             <Canvas x:Name="IdleWeatherIconCanvas" Width="24" Height="24">
                                                 <Path x:Name="IdleWeatherIconPath"
                                                       Fill="#5E5CE6"
@@ -2512,14 +2629,14 @@
                             Orientation="Horizontal"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
-                            Margin="0,0,14,0"
+                            Margin="0,0,12,0"
                             Panel.ZIndex="100"
                             IsHitTestVisible="False"
                             Visibility="Collapsed"
-                            Opacity="0.0">
+                            Opacity="1.0">
                     <!-- Camera Green Dot -->
                     <Ellipse x:Name="CameraPrivacyDot"
-                             Width="7.5" Height="7.5"
+                             Width="8" Height="8"
                              Fill="#30D158"
                              Margin="2.5,0,2.5,0"
                              Visibility="Collapsed">
@@ -2530,7 +2647,7 @@
 
                     <!-- Microphone Orange Dot -->
                     <Ellipse x:Name="MicPrivacyDot"
-                             Width="7.5" Height="7.5"
+                             Width="8" Height="8"
                              Fill="#FF9F0A"
                              Margin="2.5,0,2.5,0"
                              Visibility="Collapsed">
@@ -2564,46 +2681,73 @@
                                              StrokeThickness="1" />
 
                 <!-- Left Zone Preview: Clean Green Tick + "Copy" text -->
-                <StackPanel x:Name="DragCopyIndicator"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Margin="16,0,0,0"
-                            Visibility="Collapsed">
-                    <Viewbox Width="17" Height="17" Margin="0,0,8,0">
-                        <Canvas Width="24" Height="24">
-                            <Path Fill="#30D158"
-                                  Data="M 9,16.17 L 4.83,12 L 3.41,13.41 L 9,19 L 21,7 L 19.59,5.59 Z" />
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="Copy"
-                               FontSize="13.5"
-                               FontWeight="SemiBold"
-                               Foreground="#30D158"
-                               VerticalAlignment="Center" />
-                </StackPanel>
+                <Border x:Name="DragCopyIndicator"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Margin="14,0,0,0"
+                        Padding="10,6,12,6"
+                        CornerRadius="12"
+                        Background="#1E30D158"
+                        Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="15" Height="15" Margin="0,0,6,0">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="#30D158"
+                                      Data="M 9,16.17 L 4.83,12 L 3.41,13.41 L 9,19 L 21,7 L 19.59,5.59 Z" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="Copy"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#30D158"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Center Zone Preview: Drop Shelf Popout -->
+                <Border x:Name="DragShelfIndicator"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Padding="18,12,18,12"
+                        CornerRadius="14"
+                        Background="#16FFFFFF"
+                        BorderBrush="#38FFFFFF"
+                        BorderThickness="1"
+                        Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Foreground="White" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Drop to Hold in Shelf"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="White"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
 
                 <!-- Right Zone Preview: Share Icon + "Share" text -->
-                <StackPanel x:Name="DragShareIndicator"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Center"
-                            Margin="0,0,16,0"
-                            Visibility="Collapsed">
-                    <TextBlock Text="Share"
-                               FontSize="13.5"
-                               FontWeight="SemiBold"
-                               Foreground="#0A84FF"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0" />
-                    <Viewbox Width="16" Height="16">
-                        <Canvas Width="24" Height="24">
-                            <!-- Windows / Apple Share Tray Vector Icon -->
-                            <Path Fill="#0A84FF"
-                                  Data="M 12,2 L 7,7 L 8.41,8.41 L 11,5.83 L 11,15 L 13,15 L 13,5.83 L 15.59,8.41 L 17,7 L 12,2 Z M 5,10 C 3.9,10 3,10.9 3,12 L 3,19 C 3,20.1 3.9,21 5,21 L 19,21 C 20.1,21 21,20.1 21,19 L 21,12 C 21,10.9 20.1,10 19,10 L 15,10 L 15,12 L 19,12 L 19,19 L 5,19 L 5,12 L 9,12 L 9,10 L 5,10 Z" />
-                        </Canvas>
-                    </Viewbox>
-                </StackPanel>
+                <Border x:Name="DragShareIndicator"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Margin="0,0,14,0"
+                        Padding="12,6,10,6"
+                        CornerRadius="12"
+                        Background="#1E0A84FF"
+                        Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Share"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="#0A84FF"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,6,0" />
+                        <Viewbox Width="15" Height="15">
+                            <Canvas Width="24" Height="24">
+                                <Path Fill="#0A84FF"
+                                      Data="M 12,2 L 7,7 L 8.41,8.41 L 11,5.83 L 11,15 L 13,15 L 13,5.83 L 15.59,8.41 L 17,7 L 12,2 Z M 5,10 C 3.9,10 3,10.9 3,12 L 3,19 C 3,20.1 3.9,21 5,21 L 19,21 C 20.1,21 21,20.1 21,19 L 21,12 C 21,10.9 20.1,10 19,10 L 15,10 L 15,12 L 19,12 L 19,19 L 5,19 L 5,12 L 9,12 L 9,10 L 5,10 Z" />
+                            </Canvas>
+                        </Viewbox>
+                    </StackPanel>
+                </Border>
 
                 <!-- Dropped Success Popout Feedback: Clean Green Tick + "Copied" -->
                 <StackPanel x:Name="DragCopiedSuccessIndicator"

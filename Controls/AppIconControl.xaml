@@ -119,7 +119,7 @@
         <!-- 10. Real App Logo Bitmap (Extracted from Windows Toast) -->
         <Border x:Name="IconCustomImage" Visibility="Collapsed" ClipToBounds="True"
                 CornerRadius="{Binding CornerRadius, ElementName=RootIconControl}">
-            <Image x:Name="RealAppImage" Stretch="UniformToFill" />
+            <Image x:Name="RealAppImage" Stretch="Uniform" />
         </Border>
 
         <!-- 11. Generic Notification Fallback -->
