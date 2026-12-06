@@ -25,6 +25,7 @@ public class IslandNotification
     public uint Id { get; set; }
     public string AppName { get; set; } = "Notification";
     public string AppId { get; set; } = "";
+    public string? ClockAlarmTitle { get; set; }
     public string Title { get; set; } = "";
     public string Message { get; set; } = "";
     public BitmapImage? AppLogo { get; set; }

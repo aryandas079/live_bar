@@ -74,6 +74,7 @@ public class AlarmService
 
         _isRinging = false;
         _isSnoozed = false;
+        _activeNotificationId = null;
         _snoozeTimer.Stop();
         App.Log($"AlarmService: Dismissed alarm '{_currentTitle}'");
         AlarmStateChanged?.Invoke(false, _currentTitle);

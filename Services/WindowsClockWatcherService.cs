@@ -13,6 +13,7 @@ public sealed record WindowsClockTimerInfo(string Key, string Name, TimeSpan Rem
 public sealed class WindowsClockWatcherService
 {
     private const string PackageFamily = "Microsoft.WindowsAlarms_8wekyb3d8bbwe";
+    internal const string AppUserModelId = PackageFamily + "!App";
     private const string PlayPauseId = "TimerPlayPauseButton";
     private const string ResetId = "TimerResetButton";
     private static readonly string[] CountdownFormats = [@"h\:mm\:ss", @"hh\:mm\:ss", @"m\:ss", @"mm\:ss"];
@@ -22,12 +23,14 @@ public sealed class WindowsClockWatcherService
 
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
     private readonly DispatcherTimer _pollTimer;
+    private readonly DispatcherTimer _countdownTimer;
     private readonly SemaphoreSlim _clockAccess = new(1, 1);
+    private readonly Stopwatch _elapsed = Stopwatch.StartNew();
     private DateTime _nextSettingsRead;
     private DateTime _nextWindowSearch;
     private IntPtr _clockWindow;
-    private DateTime _lastSeen;
-    private DateTime _estimatedEnd;
+    private TimeSpan _lastSeen;
+    private TimeSpan _estimatedEnd;
 
     public event Action<WindowsClockTimerInfo?>? TimerStateChanged;
     public WindowsClockTimerInfo? ActiveTimer { get; private set; }
@@ -37,7 +40,7 @@ public sealed class WindowsClockWatcherService
         WindowsClockTimerInfo Timer, AutomationElement PlayPause, AutomationElement Reset, bool IsActive);
 
     private sealed record ClockSnapshot(
-        IReadOnlyList<TimerCard>? Cards, IReadOnlyList<WindowsClockTimerInfo>? SavedTimers, DateTime ObservedAt);
+        IReadOnlyList<TimerCard>? Cards, IReadOnlyList<WindowsClockTimerInfo>? SavedTimers, TimeSpan ObservedAt);
 
     public WindowsClockWatcherService()
     {
@@ -46,6 +49,11 @@ public sealed class WindowsClockWatcherService
             Interval = TimeSpan.FromMilliseconds(200)
         };
         _pollTimer.Tick += async (_, _) => await PollAsync();
+        _countdownTimer = new DispatcherTimer(DispatcherPriority.Normal, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(50)
+        };
+        _countdownTimer.Tick += (_, _) => AdvanceCountdown();
     }
 
     public void Start()
@@ -140,15 +148,23 @@ public sealed class WindowsClockWatcherService
             }
 
             var card = FindCard(snapshot.Cards, target);
+            if (card == null && snapshot.Cards != null)
+            {
+                snapshot = WaitFor(snapshot, view => FindCard(view.Cards, target) != null, timeoutMilliseconds: 600);
+                card = FindCard(snapshot.Cards, target);
+            }
             if (card == null || !card.IsActive) return (snapshot, false);
 
-            // Clock disables Reset on versions that require pausing before resetting.
-            if (cancel && !card.Reset.Cached.IsEnabled && card.Timer.IsRunning)
+            // Reset starts a fresh countdown if Clock is still running the
+            // timer. Stop it first so Cancel returns the preset to idle.
+            if (cancel && card.Timer.IsRunning)
             {
                 if (!TryInvoke(card.PlayPause)) return (snapshot, false);
-                snapshot = WaitFor(snapshot, view => FindCard(view.Cards, card.Timer) is { IsActive: true, Timer.IsRunning: false });
+                snapshot = WaitFor(snapshot, view => FindCard(view.Cards, card.Timer) is
+                    { IsActive: false } or { Timer.IsRunning: false });
                 card = FindCard(snapshot.Cards, card.Timer);
-                if (card == null || !card.IsActive || card.Timer.IsRunning) return (snapshot, false);
+                if (card is { IsActive: false }) return (snapshot, true);
+                if (card == null || card.Timer.IsRunning) return (snapshot, false);
             }
 
             if (!cancel && card.Timer.IsRunning != target.IsRunning)
@@ -176,12 +192,12 @@ public sealed class WindowsClockWatcherService
         }
     }
 
-    private ClockSnapshot WaitFor(ClockSnapshot snapshot, Func<ClockSnapshot, bool> condition, int timeoutMilliseconds = 1250)
+    private ClockSnapshot WaitFor(ClockSnapshot snapshot, Func<ClockSnapshot, bool> condition, int timeoutMilliseconds = 2500)
     {
         var wait = Stopwatch.StartNew();
         while (!condition(snapshot) && wait.ElapsedMilliseconds < timeoutMilliseconds)
         {
-            Thread.Sleep(45);
+            Thread.Sleep(55);
             snapshot = ReadSnapshot();
         }
 
@@ -193,7 +209,7 @@ public sealed class WindowsClockWatcherService
         var manager = (IApplicationActivationManager)new ApplicationActivationManager();
         try
         {
-            manager.ActivateApplication(PackageFamily + "!App", null, 0, out _);
+            manager.ActivateApplication(AppUserModelId, null, 0, out _);
         }
         finally
         {
@@ -215,7 +231,7 @@ public sealed class WindowsClockWatcherService
 
     private static bool TryInvoke(AutomationElement button)
     {
-        if (!button.Cached.IsEnabled ||
+        if (!button.Current.IsEnabled ||
             !button.TryGetCurrentPattern(InvokePattern.Pattern, out var pattern))
         {
             return false;
@@ -236,7 +252,7 @@ public sealed class WindowsClockWatcherService
                 cards = ReadTimerCards(window);
             }
         }
-        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException)
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException or COMException or IndexOutOfRangeException)
         {
             // Clock can replace its accessibility tree while navigating or closing.
         }
@@ -249,13 +265,13 @@ public sealed class WindowsClockWatcherService
             saved = ReadSavedTimers(now);
         }
 
-        return new ClockSnapshot(cards, saved, now);
+        return new ClockSnapshot(cards, saved, _elapsed.Elapsed);
     }
 
     private void ApplySnapshot(ClockSnapshot snapshot)
     {
         var previous = ActiveTimer;
-        WindowsClockTimerInfo? timer = previous;
+        WindowsClockTimerInfo? timer;
 
         if (snapshot.Cards is { } cards)
         {
@@ -263,6 +279,12 @@ public sealed class WindowsClockWatcherService
             timer = displayed is { IsActive: true } ? displayed.Timer
                 : cards.FirstOrDefault(card => card.IsActive && card.Timer.IsRunning)?.Timer
                     ?? cards.FirstOrDefault(card => card.IsActive)?.Timer;
+            if (timer == null && previous != null && displayed == null &&
+                snapshot.ObservedAt - _lastSeen < TimeSpan.FromMilliseconds(500))
+            {
+                // A virtualized card can disappear while Clock updates its tree.
+                return;
+            }
         }
         else if (snapshot.SavedTimers is { } saved)
         {
@@ -271,22 +293,62 @@ public sealed class WindowsClockWatcherService
 
             timer = matches.Length == 1 ? matches[0] : saved.FirstOrDefault(item => item.IsRunning) ?? saved.FirstOrDefault();
         }
-        else if (timer?.IsRunning == true)
-        {
-            var remaining = _estimatedEnd - snapshot.ObservedAt;
-            timer = remaining > TimeSpan.Zero ? timer with { RemainingTime = remaining } : null;
-        }
-        else if (timer != null && _clockWindow == IntPtr.Zero && snapshot.ObservedAt - _lastSeen > TimeSpan.FromSeconds(3))
+        else if (previous is { IsRunning: false } && _clockWindow == IntPtr.Zero &&
+                 snapshot.ObservedAt - _lastSeen > TimeSpan.FromSeconds(3))
         {
             timer = null;
         }
-
-        if (timer != null && (snapshot.Cards != null || snapshot.SavedTimers != null))
+        else
         {
-            _lastSeen = snapshot.ObservedAt;
-            _estimatedEnd = snapshot.ObservedAt + timer.RemainingTime;
+            return;
         }
 
+        if (timer != null) _lastSeen = snapshot.ObservedAt;
+        if (timer is { IsRunning: true })
+        {
+            // Clock's accessibility text rounds down to whole seconds. Keep a
+            // monotonic deadline between observations so the polling interval
+            // and brief gaps in UI Automation do not repeat or skip display ticks.
+            bool coarse = snapshot.Cards != null;
+            var candidateEnd = snapshot.ObservedAt + timer.RemainingTime +
+                (coarse ? TimeSpan.FromMilliseconds(850) : TimeSpan.Zero);
+            bool sameRun = previous is { IsRunning: true } &&
+                (previous.Key == timer.Key || previous.Name == timer.Name);
+            if (!sameRun || Math.Abs((candidateEnd - _estimatedEnd).TotalSeconds) > 1.5)
+            {
+                _estimatedEnd = candidateEnd;
+            }
+
+            timer = timer with { RemainingTime = RemainingForDisplay() };
+            if (!_countdownTimer.IsEnabled) _countdownTimer.Start();
+        }
+        else
+        {
+            _countdownTimer.Stop();
+        }
+
+        PublishTimer(timer);
+    }
+
+    private TimeSpan RemainingForDisplay() =>
+        TimeSpan.FromTicks(Math.Max(1, (_estimatedEnd - _elapsed.Elapsed).Ticks));
+
+    private void AdvanceCountdown()
+    {
+        if (ActiveTimer is not { IsRunning: true } timer) return;
+        if (_elapsed.Elapsed - _estimatedEnd > TimeSpan.FromSeconds(1))
+        {
+            _countdownTimer.Stop();
+            PublishTimer(null);
+            return;
+        }
+
+        PublishTimer(timer with { RemainingTime = RemainingForDisplay() });
+    }
+
+    private void PublishTimer(WindowsClockTimerInfo? timer)
+    {
+        var previous = ActiveTimer;
         ActiveTimer = timer;
         if (previous?.Key != timer?.Key || previous?.IsRunning != timer?.IsRunning ||
             DisplaySeconds(previous) != DisplaySeconds(timer))
@@ -328,11 +390,18 @@ public sealed class WindowsClockWatcherService
         request.Add(AutomationElement.NameProperty);
         request.Add(AutomationElement.AutomationIdProperty);
         request.Add(AutomationElement.IsEnabledProperty);
-        var root = AutomationElement.FromHandle(window).GetUpdatedCache(request);
+        request.Add(AutomationElement.RuntimeIdProperty);
+        var root = AutomationElement.FromHandle(window);
+        AutomationElementCollection timerCards;
+        using (request.Activate())
+        {
+            timerCards = root.FindAll(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "TimerViewGrid"));
+        }
 
         var cards = new List<TimerCard>();
         IReadOnlyList<WindowsClockTimerInfo>? saved = null;
-        foreach (var card in Descendants(root).Where(element => element.Cached.AutomationId == "TimerViewGrid"))
+        foreach (AutomationElement card in timerCards)
         {
             var controls = Descendants(card).ToLookup(element => element.Cached.AutomationId);
             var playPause = controls[PlayPauseId].FirstOrDefault();
@@ -341,8 +410,10 @@ public sealed class WindowsClockWatcherService
             if (playPause == null || reset == null || string.IsNullOrWhiteSpace(value)) continue;
 
             var name = UwpResourceResolver.Clean(controls["TimerNameText"].FirstOrDefault()?.Cached.Name, "Timer");
-            bool running = controls["FinishTimeText"].Any() ||
-                (playPause.Cached.Name?.EndsWith("Pause", StringComparison.OrdinalIgnoreCase) ?? false);
+            string action = playPause.Cached.Name ?? "";
+            bool running = action.EndsWith("Pause", StringComparison.OrdinalIgnoreCase) ||
+                (!action.EndsWith("Start", StringComparison.OrdinalIgnoreCase) &&
+                 !action.EndsWith("Resume", StringComparison.OrdinalIgnoreCase) && controls["FinishTimeText"].Any());
             bool active = running || reset.Cached.IsEnabled;
             if (!TryParseCountdown(value, out var remaining) && active)
             {
@@ -354,7 +425,8 @@ public sealed class WindowsClockWatcherService
                 else continue;
             }
 
-            string key = "clock:" + string.Join(".", playPause.GetRuntimeId());
+            var runtimeId = (int[])card.GetCachedPropertyValue(AutomationElement.RuntimeIdProperty);
+            string key = "clock:" + string.Join(".", runtimeId);
             cards.Add(new TimerCard(new WindowsClockTimerInfo(key, name, remaining, running), playPause, reset,
                 active && remaining > TimeSpan.Zero));
         }
@@ -422,7 +494,7 @@ public sealed class WindowsClockWatcherService
 
             return timers;
         }
-        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or IndexOutOfRangeException)
         {
             return null;
         }
@@ -496,7 +568,7 @@ public sealed class WindowsClockWatcherService
             try
             {
                 return value.Type == (ushort)VarEnum.VT_LPWSTR &&
-                    string.Equals(Marshal.PtrToStringUni(value.Pointer), PackageFamily + "!App",
+                    string.Equals(Marshal.PtrToStringUni(value.Pointer), AppUserModelId,
                         StringComparison.OrdinalIgnoreCase);
             }
             finally

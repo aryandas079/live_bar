@@ -591,6 +591,9 @@
                                                     <Trigger Property="IsPressed" Value="True">
                                                         <Setter TargetName="PBorder" Property="Background" Value="#85480A" />
                                                     </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="PBorder" Property="Opacity" Value="0.65" />
+                                                    </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Setter.Value>
@@ -637,6 +640,9 @@
                                                     <Trigger Property="IsPressed" Value="True">
                                                         <Setter TargetName="CBorder" Property="Background" Value="#8A8A90" />
                                                     </Trigger>
+                                                    <Trigger Property="IsEnabled" Value="False">
+                                                        <Setter TargetName="CBorder" Property="Opacity" Value="0.65" />
+                                                    </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
                                         </Setter.Value>
@@ -674,7 +680,8 @@
                                    Visibility="Collapsed" />
                         <TextBlock x:Name="CompactLiveTimerCountdownText"
                                    Text="00:05"
-                                   FontSize="16"
+                                   FontSize="16.5"
+                                   Typography.NumeralAlignment="Tabular"
                                    FontWeight="SemiBold"
                                    Foreground="#FF9500"
                                    VerticalAlignment="Center" />
@@ -818,7 +825,7 @@
                                    VerticalAlignment="Center"
                                    Visibility="Collapsed" />
 
-                        <!-- 2. Active Sound Recording (Image 2): Dynamic Red Waveform Bars on Left! -->
+                        <!-- 2. Active Sound Recording: Dynamic Red Ribbon Waveform Bars on Left -->
                         <StackPanel x:Name="RecordingWaveformBars"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
@@ -826,19 +833,26 @@
                             <StackPanel.LayoutTransform>
                                 <ScaleTransform x:Name="VoiceRecordingWaveformScale" ScaleX="1" ScaleY="1" />
                             </StackPanel.LayoutTransform>
-                            <Border x:Name="RecBar1" Width="2.8" Height="4" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar2" Width="2.8" Height="8" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar3" Width="2.8" Height="14" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar4" Width="2.8" Height="12" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar5" Width="2.8" Height="6" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar6" Width="2.8" Height="13" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar7" Width="2.8" Height="16" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar8" Width="2.8" Height="12" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar9" Width="2.8" Height="8" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar10" Width="2.8" Height="4" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar11" Width="2.8" Height="7" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar12" Width="2.8" Height="11" CornerRadius="1.4" Background="#FF453A" Margin="0,0,2.2,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar13" Width="2.8" Height="4" CornerRadius="1.4" Background="#FF453A" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar1" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar2" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar3" Width="1.8" Height="9" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar4" Width="1.8" Height="11" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar5" Width="1.8" Height="8" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar6" Width="1.8" Height="5" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar7" Width="1.8" Height="7" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar8" Width="1.8" Height="12" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar9" Width="1.8" Height="14" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar10" Width="1.8" Height="10" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar11" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar12" Width="1.8" Height="9" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar13" Width="1.8" Height="5" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
+                            <Border x:Name="RecBar14" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar15" Width="1.8" Height="7" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar16" Width="1.8" Height="11" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar17" Width="1.8" Height="13" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar18" Width="1.8" Height="10" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar19" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="RecBar20" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" VerticalAlignment="Center" Visibility="Collapsed" />
                         </StackPanel>
 
                         <!-- 3. Paused Sound Recording (Image 1): Flat Dotted Red Line on Left! -->
@@ -869,21 +883,20 @@
                             <Border Width="2.8" Height="13" CornerRadius="1.4" Background="#30D158" VerticalAlignment="Center" />
                         </StackPanel>
 
-                        <!-- Sound Recording Duration Timer (Red 00:05 in Image 2, 00:01 in Image 1) -->
+                        <!-- Sound Recording Duration Timer (Red 00:05) -->
                         <TextBlock x:Name="CompactRecordingDurationText"
                                    Text="00:00"
-                                   FontSize="16.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FF453A"
+                                   FontSize="15.5"
+                                   FontWeight="Normal"
+                                   Foreground="#FF3B30"
                                    VerticalAlignment="Center" />
 
-                        <!-- Apple-style Circular Button with White Ring and Red Square (Image 1) -->
-                        <!-- Visible when paused, and on hover when active! -->
+                        <!-- Apple-style Circular Button with Crisp White Ring and Rounded Red Square -->
                         <Border x:Name="VoiceRecCircleButton"
                                 Width="28" Height="28"
-                                Margin="8,0,0,0"
+                                Margin="10,0,0,0"
                                 CornerRadius="14"
-                                Background="#26FF453A"
+                                Background="#01000000"
                                 BorderBrush="White"
                                 BorderThickness="1.8"
                                 Cursor="Hand"
@@ -891,20 +904,19 @@
                                 Visibility="Collapsed"
                                 MouseDown="VoiceRecCircleButton_MouseDown"
                                 VerticalAlignment="Center">
-                            <!-- Inside: Red Rounded Square (Image 1) or Pause Bars -->
                             <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                                 <Border x:Name="VoiceRecButtonInnerSquare"
-                                        Width="10" Height="10"
-                                        CornerRadius="2"
-                                        Background="#FF453A"
+                                        Width="11" Height="11"
+                                        CornerRadius="2.5"
+                                        Background="#FF3B30"
                                         Visibility="Visible" />
                                 <StackPanel x:Name="VoiceRecButtonPauseBars"
                                             Orientation="Horizontal"
                                             VerticalAlignment="Center"
                                             HorizontalAlignment="Center"
                                             Visibility="Collapsed">
-                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF453A" Margin="0,0,3,0" />
-                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF453A" />
+                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF3B30" Margin="0,0,3,0" />
+                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF3B30" />
                                 </StackPanel>
                             </Grid>
                         </Border>
@@ -1226,7 +1238,7 @@
                                Margin="0,0,4,0" />
                 </Grid>
 
-                <!-- 13. Active Alarm Ringing Mode: Clean display ("Alarm" with Orange Alarm Clock Icon) -->
+                <!-- Active alarm controls -->
                 <Grid x:Name="CompactAlarmView"
                       Visibility="Collapsed"
                       VerticalAlignment="Center"
@@ -1234,79 +1246,77 @@
                       Background="Transparent"
                       MouseEnter="CompactAlarmView_MouseEnter"
                       MouseLeave="CompactAlarmView_MouseLeave">
+                    <Grid.Resources>
+                        <Style x:Key="AlarmActionButton" TargetType="Button">
+                            <Setter Property="Width" Value="28" />
+                            <Setter Property="Height" Value="28" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Circle" Background="{TemplateBinding Background}"
+                                                CornerRadius="16" BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Circle" Property="BorderBrush" Value="#66FFFFFF" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Circle" Property="Opacity" Value="0.75" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter TargetName="Circle" Property="Opacity" Value="0.45" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="BorderThickness" Value="1" />
+                        </Style>
+                    </Grid.Resources>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Custom Vector Orange Alarm Clock with black hands -->
-                        <Viewbox x:Name="CompactAlarmIconViewbox" Width="22" Height="22" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                            <Viewbox.RenderTransform>
-                                <RotateTransform x:Name="AlarmIconRotate" Angle="0" />
-                            </Viewbox.RenderTransform>
-                            <Canvas Width="26" Height="26">
-                                <!-- Left Bell / Ear -->
-                                <Path Fill="#FFA000" Data="M 4,7.8 C 2.2,5.6 3.0,2.8 5.5,2.0 C 7.6,1.4 9.6,2.6 10.0,4.2 C 7.8,4.6 5.8,5.8 4,7.8 Z" />
-                                <!-- Right Bell / Ear -->
-                                <Path Fill="#FFA000" Data="M 22,7.8 C 23.8,5.6 23.0,2.8 20.5,2.0 C 18.4,1.4 16.4,2.6 16.0,4.2 C 18.2,4.6 20.2,5.8 22,7.8 Z" />
-                                <!-- Left Foot -->
-                                <Line X1="6.8" Y1="19.2" X2="4.0" Y2="23.2" Stroke="#FFA000" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <!-- Right Foot -->
-                                <Line X1="19.2" Y1="19.2" X2="22.0" Y2="23.2" Stroke="#FFA000" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-                                <!-- Clock Body (Orange Circle) -->
-                                <Ellipse Canvas.Left="3.5" Canvas.Top="3.5" Width="19" Height="19" Fill="#FFA000" />
-                                <!-- Black Clock Hands (Center at 13, 13; Hour hand up to 8.5, minute hand left to 8.5) -->
-                                <Path Stroke="Black" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                      Data="M 8.5,13 H 13 V 8.2" />
-                            </Canvas>
-                        </Viewbox>
-
-                        <!-- "Alarm" Title Text in Vibrant Apple Orange (#FFA000) -->
-                        <TextBlock x:Name="CompactAlarmTitleText"
-                                   Text="Alarm"
-                                   FontSize="14.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FFA000"
-                                   VerticalAlignment="Center"
-                                   Margin="9,0,0,0"
-                                   Visibility="Visible" />
-                    </StackPanel>
-
+                    <Viewbox x:Name="CompactAlarmIconViewbox" Grid.Column="0" Width="22" Height="22"
+                             VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                        <Viewbox.RenderTransform>
+                            <RotateTransform x:Name="AlarmIconRotate" />
+                        </Viewbox.RenderTransform>
+                        <Canvas Width="26" Height="26">
+                            <Path Fill="#FFA000" Data="M 4,7.8 C 2.2,5.6 3.0,2.8 5.5,2.0 C 7.6,1.4 9.6,2.6 10.0,4.2 C 7.8,4.6 5.8,5.8 4,7.8 Z" />
+                            <Path Fill="#FFA000" Data="M 22,7.8 C 23.8,5.6 23.0,2.8 20.5,2.0 C 18.4,1.4 16.4,2.6 16.0,4.2 C 18.2,4.6 20.2,5.8 22,7.8 Z" />
+                            <Line X1="6.8" Y1="19.2" X2="4.0" Y2="23.2" Stroke="#FFA000" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Line X1="19.2" Y1="19.2" X2="22.0" Y2="23.2" Stroke="#FFA000" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <Ellipse Canvas.Left="3.5" Canvas.Top="3.5" Width="19" Height="19" Fill="#FFA000" />
+                            <Path Stroke="Black" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  Data="M 8.5,13 H 13 V 8.2" />
+                        </Canvas>
+                    </Viewbox>
+                    <TextBlock x:Name="CompactAlarmTitleText" Grid.Column="1" Text="Alarm" FontSize="16"
+                               Foreground="#FFA000" VerticalAlignment="Center" Margin="8,0,8,0"
+                               TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- Clean Snooze control (Zz) -->
-                        <Border x:Name="AlarmSnoozeButton"
-                                Width="28" Height="28"
-                                CornerRadius="14"
-                                Background="#26FFA000"
-                                BorderBrush="#40FFA000"
-                                BorderThickness="1"
-                                Margin="0,0,6,0"
-                                Cursor="Hand"
-                                ToolTip="Snooze (9 min)"
-                                Visibility="Visible"
-                                MouseDown="AlarmSnoozeButton_MouseDown">
-                            <TextBlock Text="Zz" Foreground="#FFA000" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-
-                        <!-- Clean Dismiss control (X) -->
-                        <Border x:Name="AlarmDismissButton"
-                                Width="28" Height="28"
-                                CornerRadius="14"
-                                Background="#26FFFFFF"
-                                BorderBrush="#20FFFFFF"
-                                BorderThickness="1"
-                                Cursor="Hand"
-                                ToolTip="Dismiss"
-                                MouseDown="AlarmDismissButton_MouseDown">
-                            <Viewbox x:Name="AlarmDismissGlyph" Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button x:Name="AlarmSnoozeButton" Style="{StaticResource AlarmActionButton}"
+                                Width="32" Height="32" Background="#482C01" BorderBrush="#482C01"
+                                Margin="0,0,6,0" ToolTip="Snooze" AutomationProperties.Name="Snooze alarm"
+                                Visibility="Collapsed" Click="AlarmSnoozeButton_Click">
+                            <TextBlock Text="Zz" Foreground="#FFA000" FontSize="12" FontWeight="SemiBold" />
+                        </Button>
+                        <Button x:Name="AlarmDismissButton" Style="{StaticResource AlarmActionButton}"
+                                Background="#333333" BorderBrush="#333333" ToolTip="Dismiss"
+                                AutomationProperties.Name="Dismiss alarm" Click="AlarmDismissButton_Click">
+                            <Viewbox Width="11" Height="11">
                                 <Canvas Width="20" Height="20">
                                     <Line X1="3" Y1="3" X2="17" Y2="17" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                     <Line X1="17" Y1="3" X2="3" Y2="17" Stroke="White" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
                                 </Canvas>
                             </Viewbox>
-                        </Border>
+                        </Button>
                     </StackPanel>
                 </Grid>
 
@@ -1376,26 +1386,21 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- 15. Wi-Fi / Mobile Hotspot activity with a gently pulsing signal glyph -->
+                <!-- 15. Wi-Fi / Mobile Hotspot activity -->
                 <Grid x:Name="CompactWifiView"
                       Visibility="Collapsed"
                       VerticalAlignment="Center"
-                      HorizontalAlignment="Center"
+                      HorizontalAlignment="Stretch"
+                      Margin="12,0,12,0"
                       Background="Transparent"
                       ToolTip="Wi-Fi connection or mobile hotspot is active">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,0">
+                    <!-- Wi-Fi Layout -->
+                    <StackPanel x:Name="CompactWifiLayout" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <Image x:Name="CompactWifiIcon"
                                Source="pack://application:,,,/Resources/wifi_icon.png"
                                Width="22" Height="19"
                                VerticalAlignment="Center"
                                Margin="0,0,8,0"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                        <Image x:Name="CompactHotspotIcon"
-                               Source="pack://application:,,,/Resources/hotspot_icon.png"
-                               Width="22" Height="19"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0"
-                               Visibility="Collapsed"
                                RenderOptions.BitmapScalingMode="HighQuality" />
                         <TextBlock x:Name="CompactWifiStatusText"
                                    Text="Wi-Fi"
@@ -1406,6 +1411,30 @@
                                    MaxWidth="190"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
+
+                    <!-- Personal Hotspot Layout (Green Interlocking Chain Left + Connected Count Right) -->
+                    <Grid x:Name="CompactHotspotLayout" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Stretch">
+                        <Viewbox x:Name="CompactHotspotIcon"
+                                 Width="26" Height="17"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Center"
+                                 Margin="2,0,0,0">
+                            <Canvas Width="28" Height="18">
+                                <Path Stroke="#2FE062" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M 12.2,3 L 7,3 A 5,5 0 0 0 7,13 L 13,13 A 5,5 0 0 0 17.6,9.8" />
+                                <Path Stroke="#2FE062" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M 15.8,15 L 21,15 A 5,5 0 0 0 21,5 L 15,5 A 5,5 0 0 0 10.4,8.2" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock x:Name="CompactHotspotCountText"
+                                   Text="0"
+                                   FontSize="16"
+                                   FontWeight="Medium"
+                                   Foreground="White"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,4,0" />
+                    </Grid>
                 </Grid>
             </Grid>
 
@@ -1699,7 +1728,7 @@
                         <!-- Right: Muted Orange "Timer" + Orange Countdown -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
                             <TextBlock x:Name="FocusTimerTitleText" Text="Timer" FontSize="13" FontWeight="Normal" Foreground="#D97E18" Margin="0,0,8,1.5" VerticalAlignment="Bottom" />
-                            <TextBlock x:Name="FocusCountdownText" Text="00:05" FontSize="19" FontWeight="SemiBold" Foreground="#FF9500" VerticalAlignment="Center" />
+                            <TextBlock x:Name="FocusCountdownText" Text="00:05" FontSize="19" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" Foreground="#FF9500" VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
 
