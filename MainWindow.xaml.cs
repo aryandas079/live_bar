@@ -301,7 +301,8 @@ public partial class MainWindow : Window
     {
         get
         {
-            if (!_isPrivacyIndicatorActive) return 0.0;
+            if (!_isPrivacyIndicatorActive || (CompactVoiceRecordingView?.Visibility == Visibility.Visible &&
+                _voiceRecordingService?.IsCallActive == false)) return 0.0;
             if (_isCameraActive && _isMicrophoneActive) return 30.0;
             return 18.0;
         }
@@ -312,6 +313,8 @@ public partial class MainWindow : Window
         get
         {
             double height = _settingsService?.Current.CompactHeight ?? CompactHeight;
+            if (_isVoiceRecHovered && CompactVoiceRecordingView?.Visibility == Visibility.Visible)
+                return Math.Max(height, 60);
             return IsAlarmActive && _isAlarmHovered ? Math.Max(height, 42.0) : height;
         }
     }
@@ -390,7 +393,7 @@ public partial class MainWindow : Window
             }
             else if (IsVoiceRecordingActive)
             {
-                baseWidth = (_voiceRecordingService?.IsPaused == true || _isVoiceRecHovered) ? 268.0 : 185.0;
+                baseWidth = _isVoiceRecHovered ? 250.0 : 185.0;
             }
             else if (IsMusicActive)
             {
@@ -1149,6 +1152,7 @@ public partial class MainWindow : Window
     private bool? _lastAppliedStartup;
     private bool? _lastAppliedUseSystemAccent;
     private string? _lastAppliedAccentHex;
+    private string? _lastAppliedNotchTheme;
     private IslandSettings? _lastAppliedSettings;
 
     private void ApplyUserSettings(IslandSettings settings, bool syncWeather)
@@ -1189,6 +1193,13 @@ public partial class MainWindow : Window
                 ? AutoStartService.EnsureAutoStartRegistered()
                 : AutoStartService.DisableAutoStart();
             if (applied) _lastAppliedStartup = settings.LaunchOnStartup;
+        }
+
+        if (!string.Equals(_lastAppliedNotchTheme, settings.NotchTheme, StringComparison.OrdinalIgnoreCase))
+        {
+            _lastAppliedNotchTheme = settings.NotchTheme;
+            _themeService.SetNotchTheme(settings.NotchTheme);
+            ApplyThemeResources();
         }
 
         if (_lastAppliedUseSystemAccent != settings.UseSystemAccent ||
@@ -1266,6 +1277,8 @@ public partial class MainWindow : Window
         }
         if (!settings.EnableRecordingIndicators)
         {
+            _voicePresentation = null;
+            VoiceWaveform.Reset();
             StopRecordingWaveformAnimation();
             StopScreenRecPulseDot();
         }
@@ -1401,12 +1414,22 @@ public partial class MainWindow : Window
         Application.Current.Resources["PlayButtonForegroundBrush"] = _themeService.PlayButtonForegroundBrush;
         Application.Current.Resources["CircleButtonBackgroundBrush"] = _themeService.CircleButtonBackgroundBrush;
 
-        if (!_themeService.IsDarkTheme)
+        if (_themeService.NotchThemeMode == "Translucent")
+        {
+            IslandShadowEffect.Color = Colors.Black;
+            IslandShadowEffect.Opacity = 0.42;
+            IslandShadowEffect.BlurRadius = 18;
+            IslandShadow.Fill = Brushes.Transparent;
+            IslandShadow.Stroke = new SolidColorBrush(Color.FromArgb(140, 0, 0, 0));
+            IslandShadow.StrokeThickness = 2.5;
+        }
+        else if (!_themeService.IsDarkTheme)
         {
             IslandShadowEffect.Color = Color.FromArgb(255, 60, 60, 70);
             IslandShadowEffect.Opacity = 0.25;
             IslandShadowEffect.BlurRadius = 18;
             IslandShadow.Fill = new SolidColorBrush(Color.FromRgb(220, 220, 225));
+            IslandShadow.StrokeThickness = 0;
         }
         else
         {
@@ -1414,6 +1437,7 @@ public partial class MainWindow : Window
             IslandShadowEffect.Opacity = 0.55;
             IslandShadowEffect.BlurRadius = 22;
             IslandShadow.Fill = new SolidColorBrush(Colors.Black);
+            IslandShadow.StrokeThickness = 0;
         }
 
         UpdateControlThemeColors();
@@ -1629,6 +1653,16 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!_isExpanded && CompactVoiceRecordingView.Visibility == Visibility.Visible && !_voiceRecordingService.IsCallActive)
+        {
+            IslandContainer.Cursor = Cursors.Hand;
+            if (_settingsService.Current.AutoExpandOnHover && !_isVoiceRecHovered)
+            {
+                _isVoiceRecHovered = true;
+                UpdateVoiceRecordingHoverPresentation();
+            }
+            return;
+        }
         if (CompactAlarmView.Visibility == Visibility.Visible)
         {
             IslandContainer.Cursor = Cursors.Hand;
@@ -1681,6 +1715,11 @@ public partial class MainWindow : Window
 
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
+        if (_isVoiceRecHovered)
+        {
+            _isVoiceRecHovered = false;
+            UpdateVoiceRecordingHoverPresentation();
+        }
         ScheduleTimerHoverExit();
         ScheduleHoverCollapse();
     }
@@ -1835,6 +1874,12 @@ public partial class MainWindow : Window
             _activeCategory = IslandCategory.IdleClockWeather;
         }
 
+        if (_activeCategory == IslandCategory.VoiceRecording && IsVoiceRecordingActive && !_voiceRecordingService.IsCallActive)
+        {
+            _isVoiceRecHovered = true;
+            UpdateVoiceRecordingHoverPresentation();
+            return;
+        }
         _isExpanded = true;
         _expandedByHover = fromHover;
         DetachedBubbleContainer.Visibility = Visibility.Collapsed;
@@ -1936,7 +1981,8 @@ public partial class MainWindow : Window
              (double)IslandContainer.GetAnimationBaseValue(HeightProperty) != targetHeight))
             App.Log($"Popup sizing: {_activeCategory} {targetWidth:0}x{targetHeight:0}");
 
-        bool compactTimer = !_isExpanded && CompactLiveTimerView.Visibility == Visibility.Visible;
+        bool compactTimer = !_isExpanded && (CompactLiveTimerView.Visibility == Visibility.Visible ||
+            CompactVoiceRecordingView.Visibility == Visibility.Visible);
         AnimateIslandDimension(WidthProperty, targetWidth, compactTimer);
         AnimateIslandDimension(HeightProperty, targetHeight, compactTimer);
 
@@ -2203,12 +2249,12 @@ public partial class MainWindow : Window
             : $"{totalMins:D2}:{secs:D2}";
     }
 
-    private void ExpandedVoiceRecToggleBtn_Click(object sender, RoutedEventArgs e)
+    private async void ExpandedVoiceRecToggleBtn_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (IsVoiceRecordingActive)
         {
-            _voiceRecordingService.TogglePauseResume();
+            await _voiceRecordingService.TogglePauseResumeAsync();
             bool isPaused = _voiceRecordingService.IsPaused;
             ExpandedVoiceRecToggleBtn.Content = isPaused ? "Resume" : "Pause";
             if (MultiOpRecordingToggleBtn != null) MultiOpRecordingToggleBtn.Content = isPaused ? "Resume" : "Pause";
@@ -4312,48 +4358,13 @@ public partial class MainWindow : Window
 
     private void OnRecordingWaveformTick(object? sender, EventArgs e)
     {
-        if (!IsVoiceRecordingActive && !IsScreenRecordingActive)
+        if (!IsScreenRecordingActive)
         {
             StopRecordingWaveformAnimation();
             return;
         }
 
-        // 1. Voice recording ribbon waveform bars (Smooth horizontal wave matching iOS/macOS)
-        if (IsVoiceRecordingActive)
-        {
-            Border[] voiceBars =
-            {
-                RecBar1, RecBar2, RecBar3, RecBar4, RecBar5, RecBar6, RecBar7, RecBar8, RecBar9, RecBar10,
-                RecBar11, RecBar12, RecBar13, RecBar14, RecBar15, RecBar16, RecBar17, RecBar18, RecBar19, RecBar20
-            };
-            bool showExtended = _isVoiceRecHovered || _voiceRecordingService.IsPaused;
-            for (int i = 13; i < voiceBars.Length; i++)
-            {
-                voiceBars[i].Visibility = showExtended ? Visibility.Visible : Visibility.Collapsed;
-            }
-
-            if (_voiceRecordingService.IsPaused)
-            {
-                foreach (var bar in voiceBars)
-                {
-                    bar.Height = 2.8;
-                }
-            }
-            else
-            {
-                _recWavePhase += 0.14;
-                float peak = Math.Clamp(_voiceRecordingService.GetCurrentPeak() * 2.4f, 0.0f, 1.0f);
-                int count = showExtended ? voiceBars.Length : 13;
-                for (int i = 0; i < count; i++)
-                {
-                    double t = count > 1 ? (double)i / (count - 1) : 0.5;
-                    double edgeTaper = Math.Sin(Math.PI * t); // tapers gently at ends like reference ribbon
-                    double wave = 0.5 + 0.5 * Math.Sin(_recWavePhase - i * 0.42) * Math.Cos(_recWavePhase * 0.45 + i * 0.22);
-                    double amplitude = 2.5 + 12.5 * (0.25 + 0.75 * edgeTaper) * (0.35 + 0.65 * wave) * (0.32 + 0.68 * peak);
-                    voiceBars[i].Height = Math.Clamp(amplitude, 2.5, 16.0);
-                }
-            }
-        }
+        _recWavePhase += 0.14;
 
         // 2. Screen recording live sound waveform bars (Simple, calm)
         if (IsScreenRecordingActive)
@@ -4387,97 +4398,45 @@ public partial class MainWindow : Window
     private bool _isTimerHovered = false;
     private bool _isAlarmHovered = false;
 
+    private (bool Active, bool Call, bool Paused, string App)? _voicePresentation;
+
     private void OnVoiceRecordingStateChanged(VoiceRecordingInfo info)
     {
         Dispatcher.Invoke(() =>
         {
             if (!_settingsService.Current.EnableRecordingIndicators) return;
+            var state = (info.IsRecording, info.IsCall, info.IsPaused, info.AppName);
+            bool changed = _voicePresentation != state;
+            _voicePresentation = state;
             if (info.IsRecording)
             {
+                string duration = FormatRecordingDuration(info.Duration);
+                var label = info.IsCall ? CompactCallDurationText : CompactRecordingDurationText;
+                if (label.Text != duration)
+                {
+                    label.Text = duration;
+                    RecordingDurationSubtext.Text = $"{duration} recorded";
+                    MultiOpRecordingDuration.Text = $"{duration} recorded";
+                }
+                if (!info.IsCall && !info.IsPaused && VoiceWaveform.IsVisible)
+                    VoiceWaveform.Sample(info.PeakLevel);
+                if (!changed) return;
+
                 ShowDockSmooth();
                 WindowHelper.EnsureTopMost(this);
-
-                int totalMins = (int)info.Duration.TotalMinutes;
-                int secs = info.Duration.Seconds;
-                string durStr = info.Duration.Hours > 0
-                    ? $"{info.Duration.Hours}:{info.Duration.Minutes:D2}:{secs:D2}"
-                    : $"{totalMins:D2}:{secs:D2}";
-
-                RecordingDurationSubtext.Text = $"{durStr} recorded";
                 RecordingAppNameText.Text = $"{info.AppName} Recording";
-
-                bool isCall = info.IsCall;
-                if (isCall)
-                {
-                    CompactCallIcon.Visibility = Visibility.Visible;
-                    CompactCallDurationText.Visibility = Visibility.Visible;
-                    CompactCallDurationText.Text = durStr;
-                    CallWaveformBars.Visibility = Visibility.Visible;
-
-                    RecordingWaveformBars.Visibility = Visibility.Collapsed;
-                    VoiceRecDottedLine.Visibility = Visibility.Collapsed;
-                    CompactRecordingDurationText.Visibility = Visibility.Collapsed;
-                    VoiceRecCircleButton.Visibility = Visibility.Collapsed;
-                }
-                else
-                {
-                    CompactCallIcon.Visibility = Visibility.Collapsed;
-                    CompactCallDurationText.Visibility = Visibility.Collapsed;
-                    CallWaveformBars.Visibility = Visibility.Collapsed;
-
-                    CompactRecordingDurationText.Visibility = Visibility.Visible;
-                    CompactRecordingDurationText.Text = durStr;
-                    CompactRecordingDurationText.Foreground = RecRedBrush;
-
-                    if (info.IsPaused)
-                    {
-                        // Paused State (Matches media_1795358153445_a216724d.png Image 1):
-                        // Left: Flat dotted red line
-                        // Center/Right: Duration timer
-                        // Far Right: Circular button with white ring and red square
-                        RecordingWaveformBars.Visibility = Visibility.Collapsed;
-                        VoiceRecDottedLine.Visibility = Visibility.Visible;
-                        VoiceRecCircleButton.Visibility = Visibility.Visible;
-                        VoiceRecButtonInnerSquare.Visibility = Visibility.Visible;
-                        VoiceRecButtonPauseBars.Visibility = Visibility.Collapsed;
-                        VoiceRecCircleButton.ToolTip = "Resume Voice Recording";
-                    }
-                    else
-                    {
-                        // Active State: Dynamic ribbon red waveform bars on left, duration + white-ring red-square button on hover
-                        RecordingWaveformBars.Visibility = Visibility.Visible;
-                        VoiceRecDottedLine.Visibility = Visibility.Collapsed;
-                        VoiceRecCircleButton.Visibility = _isVoiceRecHovered ? Visibility.Visible : Visibility.Collapsed;
-                        VoiceRecButtonInnerSquare.Visibility = Visibility.Visible;
-                        VoiceRecButtonPauseBars.Visibility = Visibility.Collapsed;
-                        VoiceRecCircleButton.ToolTip = "Pause Recording";
-                    }
-
-                    Border[] bars =
-                    {
-                        RecBar1, RecBar2, RecBar3, RecBar4, RecBar5, RecBar6, RecBar7, RecBar8, RecBar9, RecBar10,
-                        RecBar11, RecBar12, RecBar13, RecBar14, RecBar15, RecBar16, RecBar17, RecBar18, RecBar19, RecBar20
-                    };
-                    foreach (var bar in bars)
-                    {
-                        bar.Background = RecRedBrush;
-                    }
-                }
-
-                StartRecordingWaveformAnimation();
-                AnimateCompactActivityState();
-                if (IsSplitActive && !IsScreenRecordingActive)
-                {
-                    UpdateDetachedLeftContent();
-                }
+                var callVisibility = info.IsCall ? Visibility.Visible : Visibility.Collapsed;
+                CompactCallIcon.Visibility = CompactCallDurationText.Visibility = CallWaveformBars.Visibility = callVisibility;
+                VoiceWaveform.Visibility = CompactRecordingDurationText.Visibility =
+                    info.IsCall ? Visibility.Collapsed : Visibility.Visible;
+                if (info.IsPaused || info.IsCall) VoiceWaveform.Reset();
+                UpdateVoiceRecordingHoverPresentation();
             }
             else
             {
-                StopRecordingWaveformAnimation();
-                if (_isExpanded && _activeCategory == IslandCategory.VoiceRecording)
-                {
-                    CollapseDock();
-                }
+                _isVoiceRecHovered = false;
+                VoiceWaveform.Reset();
+                if (_isExpanded && _activeCategory == IslandCategory.VoiceRecording) CollapseDock();
             }
             UpdateCompactViewVisibility();
             if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
@@ -4630,53 +4589,30 @@ public partial class MainWindow : Window
         }
     }
 
-    private void CompactVoiceRecordingView_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _isVoiceRecHovered = _settingsService.Current.AutoExpandOnHover;
-        UpdateVoiceRecordingHoverPresentation();
-    }
-
-    private void CompactVoiceRecordingView_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _isVoiceRecHovered = false;
-        UpdateVoiceRecordingHoverPresentation();
-    }
-
     private void UpdateVoiceRecordingHoverPresentation()
     {
         if (!IsVoiceRecordingActive) return;
-        bool isPaused = _voiceRecordingService.IsPaused;
-        UpdateVoiceRecPlayPauseIcon(isPaused);
-
-        if (isPaused)
-        {
-            RecordingWaveformBars.Visibility = Visibility.Collapsed;
-            VoiceRecDottedLine.Visibility = Visibility.Visible;
-            VoiceRecCircleButton.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            RecordingWaveformBars.Visibility = Visibility.Visible;
-            VoiceRecDottedLine.Visibility = Visibility.Collapsed;
-            VoiceRecCircleButton.Visibility = _isVoiceRecHovered ? Visibility.Visible : Visibility.Collapsed;
-        }
+        bool expanded = _isVoiceRecHovered && !_voiceRecordingService.IsCallActive;
+        VoiceRecCircleButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        string action = _voiceRecordingService.IsPaused ? "Resume recording" : "Pause recording";
+        VoicePauseIcon.Text = _voiceRecordingService.IsPaused ? "\uE768" : "\uE769";
+        VoiceRecCircleButton.ToolTip = action;
+        System.Windows.Automation.AutomationProperties.SetName(VoiceRecCircleButton, action);
+        VoiceWaveform.Width = expanded ? 64 : 28;
+        CompactRecordingDurationText.FontSize = expanded ? 16 : 12;
         AnimateCompactActivityState();
     }
 
-    private void VoiceRecCircleButton_MouseDown(object sender, MouseButtonEventArgs e)
+    private async void VoiceRecPause_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        _voiceRecordingService.TogglePauseResume();
-        UpdateVoiceRecordingHoverPresentation();
-    }
-
-    private void UpdateVoiceRecPlayPauseIcon(bool isPaused)
-    {
-        if (VoiceRecCircleButton == null) return;
-        VoiceRecButtonInnerSquare.Visibility = Visibility.Visible;
-        VoiceRecButtonPauseBars.Visibility = Visibility.Collapsed;
-        VoiceRecCircleButton.ToolTip = isPaused ? "Resume Recording" : "Pause Recording";
-        CompactRecordingDurationText.FontSize = (_isVoiceRecHovered || isPaused) ? 16.0 : 15.0;
+        VoiceRecCircleButton.IsEnabled = false;
+        try
+        {
+            if (!await _voiceRecordingService.TogglePauseResumeAsync())
+                VoiceRecCircleButton.ToolTip = "Could not reach Sound Recorder. Open it and try again.";
+        }
+        finally { VoiceRecCircleButton.IsEnabled = true; }
     }
 
     private void ScreenRecordingStop_MouseDown(object sender, MouseButtonEventArgs e)
@@ -5144,9 +5080,6 @@ public partial class MainWindow : Window
         {
             _isVoiceRecHovered = false;
             VoiceRecCircleButton.Visibility = Visibility.Collapsed;
-            VoiceRecordingWaveformScale.ScaleX = 1.0;
-            VoiceRecordingWaveformScale.ScaleY = 1.0;
-            CompactRecordingDurationText.FontSize = 16.5;
         }
         if (!_isAlarmActive && _isAlarmHovered)
         {
@@ -5721,7 +5654,9 @@ public partial class MainWindow : Window
         SplitMicDot.Visibility = micVis;
 
         // 3. Voice Recording View
-        VoicePrivacyPanel.Visibility = anyVis;
+        VoicePrivacyPanel.Visibility = _voiceRecordingService?.IsCallActive == true ? anyVis : Visibility.Collapsed;
+        VoiceWifiStatusGlyph.Visibility = _voiceRecordingService?.IsCallActive == true && IsWifiActivityActive
+            ? Visibility.Visible : Visibility.Collapsed;
         VoiceCameraDot.Visibility = camVis;
         VoiceMicDot.Visibility = micVis;
 
@@ -5826,8 +5761,7 @@ public partial class MainWindow : Window
                 }
                 else if (IsVoiceRecordingActive)
                 {
-                    _voiceRecordingService.TogglePauseResume();
-                    UpdateVoiceRecPlayPauseIcon(_voiceRecordingService.IsPaused);
+                    _ = _voiceRecordingService.TogglePauseResumeAsync();
                     e.Handled = true;
                 }
             }

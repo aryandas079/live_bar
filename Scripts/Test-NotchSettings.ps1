@@ -1,4 +1,4 @@
-param([switch]$PopupOnly)
+param([switch]$PopupOnly, [switch]$RecordingOnly, [switch]$LiveRecording)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('WindowsLive.NotchSettings.' + [Guid]::NewGuid().ToString('N'))
@@ -56,7 +56,10 @@ if ($PopupOnly) {
 }
 Set-Content (Join-Path $testRoot 'Program.cs') $checksCode
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-dotnet run --project $projectPath -c Release -p:NuGetAudit=false --disable-build-servers
+$checkArgs = @()
+if ($RecordingOnly) { $checkArgs += '--recording-only' }
+if ($LiveRecording) { $checkArgs += '--live-recording' }
+dotnet run --project $projectPath -c Release -p:NuGetAudit=false --disable-build-servers -- @checkArgs
 $checksExitCode = $LASTEXITCODE
 $previewDirectory = Join-Path $projectRoot 'scratch/notch-settings'
 New-Item -ItemType Directory -Path $previewDirectory -Force | Out-Null

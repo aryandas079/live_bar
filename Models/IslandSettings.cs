@@ -15,6 +15,7 @@ public class IslandSettings
     public bool LaunchOnStartup { get; set; } = true;
 
     // Appearance
+    public string NotchTheme { get; set; } = "Dark"; // Dark, Light, SystemTint, Translucent
     public double CompactWidth { get; set; } = 160.0;
     public double CompactHeight { get; set; } = 36.0;
     public double CornerRadius { get; set; } = 16.0;

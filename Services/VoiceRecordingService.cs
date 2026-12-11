@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Automation;
 using System.Windows.Threading;
@@ -54,30 +53,11 @@ public class VoiceRecordingService
     private long _lastAudioRecordSize = 0;
     private DateTime _lastAudioRecordTime = DateTime.MinValue;
 
-    #region Win32 IPC & Input
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool PostMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
-
-    [DllImport("user32.dll")]
-    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
-
-    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-
-    private const uint WM_KEYDOWN = 0x0100;
-    private const uint WM_KEYUP = 0x0101;
-    private const int VK_SPACE = 0x20;
-
-    #endregion
+    private enum RecorderState { Idle, Recording, Paused }
+    private RecorderState? _nativeState;
+    private bool _readingNativeState;
+    private bool _commandPending;
+    private int _commandVersion;
 
     #region COM Interop Definitions
 
@@ -249,16 +229,36 @@ public class VoiceRecordingService
         }
     }
 
-    public void TogglePauseResume()
+    public async Task<bool> TogglePauseResumeAsync()
     {
-        if (!_isRecording && !_isSimulated) return;
-        bool targetPaused = !_isPaused;
-        SetPaused(targetPaused);
-        SendToggleToSoundRecorder();
+        if (!IsRecording || _commandPending || _isDetectedCall) return false;
+        if (_isSimulated)
+        {
+            SetPaused(!_isPaused);
+            return true;
+        }
+        if (_activeAppName != "Voice Recorder") return false;
+        _commandPending = true;
+        _commandVersion++;
+        try
+        {
+            var result = await Task.Run(() => ChangeRecorderStateAsync());
+            if (result == null || !IsRecording) return false;
+            _nativeState = result;
+            SetPaused(result == RecorderState.Paused);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Recorder pause/resume: {ex.Message}");
+            return false;
+        }
+        finally { _commandPending = false; }
     }
 
     public void StopActiveRecording()
     {
+        bool simulated = _isSimulated;
         _isSimulated = false;
         _isRecording = false;
         _isPaused = false;
@@ -274,6 +274,8 @@ public class VoiceRecordingService
             PeakLevel = 0f,
             AppName = string.Empty
         });
+
+        if (simulated) return;
 
         try
         {
@@ -347,114 +349,103 @@ public class VoiceRecordingService
         });
     }
 
-    private void SendToggleToSoundRecorder()
-    {
-        try
-        {
-            Task.Run(() =>
-            {
-                bool toggled = false;
-                try
-                {
-                    var procs = GetSoundRecorderProcesses();
-                    if (procs.Length > 0)
-                    {
-                        int pid = procs[0].Id;
-                        var condPid = new PropertyCondition(AutomationElement.ProcessIdProperty, pid);
-                        var elements = AutomationElement.RootElement.FindAll(TreeScope.Subtree, condPid);
-                        foreach (AutomationElement el in elements)
-                        {
-                            try
-                            {
-                                string name = el.Current.Name ?? string.Empty;
-                                string autoId = el.Current.AutomationId ?? string.Empty;
-                                if (name.IndexOf("Pause", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    name.IndexOf("Resume", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    name.IndexOf("Record", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    autoId.IndexOf("Pause", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    autoId.IndexOf("Resume", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                    autoId.IndexOf("Record", StringComparison.OrdinalIgnoreCase) >= 0)
-                                {
-                                    if (el.TryGetCurrentPattern(InvokePattern.Pattern, out object patternObj) &&
-                                        patternObj is InvokePattern inv)
-                                    {
-                                        inv.Invoke();
-                                        toggled = true;
-                                        App.Log($"VoiceRecordingService: UI Automation invoked button '{name}'/'{autoId}'");
-                                        break;
-                                    }
-                                }
-                            }
-                            catch { }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    App.Log($"VoiceRecordingService UI Automation error: {ex.Message}");
-                }
+    private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
+    [DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr parameter);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
-                if (!toggled)
-                {
-                    SendSpaceKeyToVoiceRecorder();
-                }
-            });
-        }
-        catch (Exception ex)
+    private static IntPtr RecorderWindow(Process process)
+    {
+        if (process.MainWindowHandle != IntPtr.Zero) return process.MainWindowHandle;
+        // Packaged versions put the recorder's content inside an ApplicationFrameHost window.
+        IntPtr frame = IntPtr.Zero;
+        EnumWindows((window, _) =>
         {
-            App.Log($"SendToggleToSoundRecorder error: {ex.Message}");
-        }
+            EnumChildWindows(window, (child, parameter) =>
+            {
+                GetWindowThreadProcessId(child, out uint owner);
+                if (owner != process.Id) return true;
+                frame = window;
+                return false;
+            }, IntPtr.Zero);
+            return frame == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return frame;
     }
 
-    private static void SendSpaceKeyToVoiceRecorder()
+    private static (AutomationElement? Button, RecorderState? State) ReadRecorder()
     {
-        try
+        foreach (var process in GetSoundRecorderProcesses())
         {
-            var procs = GetSoundRecorderProcesses();
-            if (procs.Length == 0) return;
-            int targetPid = procs[0].Id;
-
-            EnumWindows((hWnd, lParam) =>
+            using (process)
             {
-                GetWindowThreadProcessId(hWnd, out uint pid);
-                if (pid == targetPid)
+                var handle = RecorderWindow(process);
+                if (handle == IntPtr.Zero) continue;
+                var window = AutomationElement.FromHandle(handle);
+                var button = window.FindFirst(TreeScope.Descendants, new OrCondition(
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "PauseResumeRecordingButton"),
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, "PauseResumeToggleButton")));
+                if (button == null)
                 {
-                    PostMessage(hWnd, WM_KEYDOWN, (IntPtr)VK_SPACE, IntPtr.Zero);
-                    PostMessage(hWnd, WM_KEYUP, (IntPtr)VK_SPACE, IntPtr.Zero);
-                    return false;
+                    var start = window.FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, "RecordButton"));
+                    if (start?.Current.IsEnabled == true) return (null, RecorderState.Idle);
+                    continue;
                 }
+                string label = button.Current.Name + " " + button.Current.HelpText;
+                if (label.Contains("Resume", StringComparison.OrdinalIgnoreCase) || label.Contains("Continue", StringComparison.OrdinalIgnoreCase))
+                    return (button, RecorderState.Paused);
+                if (label.Contains("Pause", StringComparison.OrdinalIgnoreCase))
+                    return (button, RecorderState.Recording);
+                if (button.TryGetCurrentPattern(TogglePattern.Pattern, out var toggle))
+                    return (button, ((TogglePattern)toggle).Current.ToggleState == ToggleState.On
+                        ? RecorderState.Paused : RecorderState.Recording);
+            }
+        }
+        return (null, null);
+    }
 
-                var sbClass = new StringBuilder(256);
-                GetClassName(hWnd, sbClass, 256);
-                if (sbClass.ToString() == "ApplicationFrameWindow")
-                {
-                    EnumChildWindows(hWnd, (hChild, lP) =>
-                    {
-                        GetWindowThreadProcessId(hChild, out uint cPid);
-                        if (cPid == targetPid)
-                        {
-                            PostMessage(hChild, WM_KEYDOWN, (IntPtr)VK_SPACE, IntPtr.Zero);
-                            PostMessage(hChild, WM_KEYUP, (IntPtr)VK_SPACE, IntPtr.Zero);
-                            return false;
-                        }
-                        return true;
-                    }, IntPtr.Zero);
-                }
-                return true;
-            }, IntPtr.Zero);
-        }
-        catch (Exception ex)
+    private static async Task<RecorderState?> ChangeRecorderStateAsync()
+    {
+        var (button, state) = ReadRecorder();
+        if (button == null || state == null || !button.Current.IsEnabled) return null;
+        var target = state == RecorderState.Paused ? RecorderState.Recording : RecorderState.Paused;
+        if (button.TryGetCurrentPattern(InvokePattern.Pattern, out var invoke))
+            ((InvokePattern)invoke).Invoke();
+        else if (button.TryGetCurrentPattern(TogglePattern.Pattern, out var toggle))
+            ((TogglePattern)toggle).Toggle();
+        else return null;
+
+        var wait = Stopwatch.StartNew();
+        do
         {
-            App.Log($"SendSpaceKeyToVoiceRecorder error: {ex.Message}");
-        }
+            if (ReadRecorder().State == target) return target;
+            await Task.Delay(50).ConfigureAwait(false);
+        } while (wait.ElapsedMilliseconds < 2000);
+        return null;
+    }
+
+    private async void RefreshNativeState()
+    {
+        if (_readingNativeState || _commandPending) return;
+        _readingNativeState = true;
+        int version = _commandVersion;
+        RecorderState? observed = null;
+        try { observed = await Task.Run(() => ReadRecorder().State); }
+        catch (Exception ex) when (ex is ElementNotAvailableException or InvalidOperationException
+            or COMException or System.ComponentModel.Win32Exception) { }
+        finally { _readingNativeState = false; }
+        if (version == _commandVersion && !_commandPending) _nativeState = observed;
     }
 
     private static Process[] GetSoundRecorderProcesses()
     {
-        return Process.GetProcesses().Where(p =>
-            p.ProcessName.Equals("VoiceRecorder", StringComparison.OrdinalIgnoreCase) ||
-            p.ProcessName.Equals("SoundRec", StringComparison.OrdinalIgnoreCase) ||
-            p.ProcessName.Equals("SoundRecorder", StringComparison.OrdinalIgnoreCase)).ToArray();
+        return Process.GetProcessesByName("VoiceRecorder")
+            .Concat(Process.GetProcessesByName("SoundRec"))
+            .Concat(Process.GetProcessesByName("SoundRecorder")).ToArray();
     }
 
     public void SimulateCall(string callerName, string appName)
@@ -577,20 +568,7 @@ public class VoiceRecordingService
             string detectedApp = "Voice Recorder";
             bool isDetectedCall = false;
             bool isSoundRecPaused = false;
-            bool voiceRecorderDetected = false;
-
-            // 1. Direct check for Windows Sound Recorder / VoiceRecorder process
-            var vrProcs = GetSoundRecorderProcesses();
-            if (vrProcs.Length > 0)
-            {
-                if (IsSoundRecorderActivelyRecording(out isSoundRecPaused))
-                {
-                    voiceRecorderDetected = true;
-                    anySessionActive = true;
-                    detectedApp = "Voice Recorder";
-                    isDetectedCall = false;
-                }
-            }
+            bool recorderCapturing = false;
 
             var enumerator = CreateEnumerator();
             if (enumerator != null)
@@ -752,23 +730,11 @@ public class VoiceRecordingService
                                                 }
                                             }
 
-                                            // Sound Recorder check (regardless of Active/Inactive state)
-                                            if (!voiceRecorderDetected &&
-                                                (pName.IndexOf("SoundRec", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                 pName.IndexOf("VoiceRecord", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                 title.IndexOf("Sound Recorder", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                                 title.IndexOf("Voice Recorder", StringComparison.OrdinalIgnoreCase) >= 0))
-                                            {
-                                                if (IsSoundRecorderActivelyRecording(out isSoundRecPaused))
-                                                {
-                                                    voiceRecorderDetected = true;
-                                                    detectedApp = "Voice Recorder";
-                                                    isDetectedCall = false;
-                                                    anySessionActive = true;
-                                                    SafeRelease(scObj);
-                                                    break;
-                                                }
-                                            }
+                                            if (state == AudioSessionState.AudioSessionStateActive &&
+                                                (pName.Equals("SoundRec", StringComparison.OrdinalIgnoreCase) ||
+                                                 pName.Equals("VoiceRecorder", StringComparison.OrdinalIgnoreCase) ||
+                                                 pName.Equals("SoundRecorder", StringComparison.OrdinalIgnoreCase)))
+                                                recorderCapturing = true;
                                         }
                                         catch { }
                                     }
@@ -785,10 +751,17 @@ public class VoiceRecordingService
                 SafeRelease(enumerator);
             }
 
-            // Fallback for ongoing Voice Recorder session when paused
-            if (!anySessionActive && _isRecording && !_isDetectedCall)
+            if (!anySessionActive)
             {
-                if (vrProcs.Length > 0 && IsSoundRecorderActivelyRecording(out isSoundRecPaused))
+                // A recorder can buffer file writes for seconds while the input stream runs.
+                // Prefer the active capture stream and only inspect files for a paused session.
+                RefreshNativeState();
+                bool active = _nativeState.HasValue
+                    ? _nativeState is RecorderState.Paused or RecorderState.Recording
+                    : recorderCapturing || (GetSoundRecorderProcesses().Length > 0 &&
+                        IsSoundRecorderActivelyRecording(out isSoundRecPaused));
+                if (_nativeState.HasValue) isSoundRecPaused = _nativeState == RecorderState.Paused;
+                if (active)
                 {
                     anySessionActive = true;
                     detectedApp = "Voice Recorder";

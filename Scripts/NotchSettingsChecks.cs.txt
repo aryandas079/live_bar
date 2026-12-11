@@ -95,8 +95,73 @@ static class Program
         Console.WriteLine("Preview: " + path);
     }
 
+    static int CheckRecording(bool live)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(window.Dispatcher));
+        Save(s => { s.EnableRecordingIndicators = true; s.AutoExpandOnHover = true; });
+        var recorder = Get<VoiceRecordingService>("_voiceRecordingService");
+        if (live)
+        {
+            recorder.Start();
+            Console.WriteLine("Waiting for a new Sound Recorder recording");
+            var deadline = DateTime.UtcNow.AddSeconds(100);
+            while (!recorder.IsRecording && DateTime.UtcNow < deadline) Pump(50);
+            Check(recorder.IsRecording && recorder.ActiveAppName == "Voice Recorder", "Detected live Sound Recorder");
+        }
+        else recorder.SimulateToggle();
+        Layout();
+        Check(Visible("CompactVoiceRecordingView") && !Visible("VoiceRecCircleButton"), "Recording starts as a compact pill");
+        Check(Get<DynamicIslandNotch>("IslandNotch").IsNotchMode, "Recording uses attached geometry");
+        Save(s => s.IsNotchAttachedMode = false);
+        Check(!Get<DynamicIslandNotch>("IslandNotch").IsNotchMode, "Recording follows floating mode");
+        Save(s => s.IsNotchAttachedMode = true);
+        Call("OnIslandMouseEnter", window, null);
+        Layout();
+        var surface = Get<FrameworkElement>("IslandContainer");
+        double Target(DependencyProperty property) => (double)surface.GetAnimationBaseValue(property);
+        var width = Target(FrameworkElement.WidthProperty);
+        Check(Visible("VoiceRecCircleButton") && !Visible("ViewVoiceRecording") && Target(FrameworkElement.HeightProperty) >= 60,
+            "Hover expands the notch and exposes Pause");
+        for (int i = 0; i < 12; i++)
+            Call("OnVoiceRecordingStateChanged", new VoiceRecordingInfo
+                { IsRecording = true, Duration = TimeSpan.FromSeconds(i / 4), PeakLevel = .5f, AppName = "Voice Recorder" });
+        Call("UpdatePrivacyIndicatorsUI", false, true);
+        Layout();
+        Check(Target(FrameworkElement.WidthProperty) == width && !Visible("VoicePrivacyPanel") &&
+            (live || Get<System.Windows.Controls.TextBlock>("CompactRecordingDurationText").Text == "00:02"),
+            "Recording samples advance time and preserve the expanded layout");
+        Call("OnIslandMouseLeave", window, null);
+        Layout();
+        Check(!Visible("VoiceRecCircleButton") && Target(FrameworkElement.WidthProperty) < width, "Leaving restores the compact pill");
+        Expand(IslandCategory.VoiceRecording);
+        Check(Visible("VoiceRecCircleButton") && !Visible("ViewVoiceRecording"), "Explicit expansion stays in the pill");
+        var control = Get<System.Windows.Controls.Button>("VoiceRecCircleButton");
+        void ClickControl()
+        {
+            control.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!control.IsEnabled && DateTime.UtcNow < deadline) Pump(20);
+        }
+        if (live && recorder.IsPaused)
+        {
+            ClickControl();
+            Check(!recorder.IsPaused, "Resume reaches the already paused native recorder");
+        }
+        ClickControl();
+        Check(recorder.IsRecording && recorder.IsPaused, "Pause preserves the recording session");
+        var held = recorder.CurrentDuration;
+        Pump(550);
+        Check(held == recorder.CurrentDuration && (string)control.ToolTip == "Resume recording", "Paused time holds and Resume is available");
+        ClickControl();
+        Pump(250);
+        Check(!recorder.IsPaused && recorder.CurrentDuration > held, "Resume continues the same recording");
+        if (live) ClickControl();
+        service.Dispose();
+        return 0;
+    }
+
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
         try
         {
@@ -116,6 +181,7 @@ static class Program
             service.SettingsChanged += _ => events++;
             Call("ApplyUserSettings", service.Current, false);
 
+            if (args.Contains("--recording-only") || args.Contains("--live-recording")) return CheckRecording(args.Contains("--live-recording"));
             Call("TriggerUnlockAnimation");
             Call("TriggerLockAnimation");
             Call("ShowNightModeAnimation", true);

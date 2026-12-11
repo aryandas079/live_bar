@@ -799,9 +799,7 @@
                 <Grid x:Name="CompactVoiceRecordingView"
                       Visibility="Collapsed"
                       VerticalAlignment="Center"
-                      Margin="10,0,10,0"
-                      MouseEnter="CompactVoiceRecordingView_MouseEnter"
-                      MouseLeave="CompactVoiceRecordingView_MouseLeave">
+                      Margin="0" Background="Transparent">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" MinWidth="12" />
@@ -825,45 +823,7 @@
                                    VerticalAlignment="Center"
                                    Visibility="Collapsed" />
 
-                        <!-- 2. Active Sound Recording: Dynamic Red Ribbon Waveform Bars on Left -->
-                        <StackPanel x:Name="RecordingWaveformBars"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center"
-                                    Visibility="Visible">
-                            <StackPanel.LayoutTransform>
-                                <ScaleTransform x:Name="VoiceRecordingWaveformScale" ScaleX="1" ScaleY="1" />
-                            </StackPanel.LayoutTransform>
-                            <Border x:Name="RecBar1" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar2" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar3" Width="1.8" Height="9" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar4" Width="1.8" Height="11" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar5" Width="1.8" Height="8" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar6" Width="1.8" Height="5" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar7" Width="1.8" Height="7" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar8" Width="1.8" Height="12" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar9" Width="1.8" Height="14" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar10" Width="1.8" Height="10" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar11" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar12" Width="1.8" Height="9" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar13" Width="1.8" Height="5" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" />
-                            <Border x:Name="RecBar14" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar15" Width="1.8" Height="7" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar16" Width="1.8" Height="11" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar17" Width="1.8" Height="13" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar18" Width="1.8" Height="10" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar19" Width="1.8" Height="6" CornerRadius="0.9" Background="#FF3B30" Margin="0,0,1.5,0" VerticalAlignment="Center" Visibility="Collapsed" />
-                            <Border x:Name="RecBar20" Width="1.8" Height="4" CornerRadius="0.9" Background="#FF3B30" VerticalAlignment="Center" Visibility="Collapsed" />
-                        </StackPanel>
-
-                        <!-- 3. Paused Sound Recording (Image 1): Flat Dotted Red Line on Left! -->
-                        <Line x:Name="VoiceRecDottedLine"
-                              X1="0" Y1="1" X2="70" Y2="1"
-                              Stroke="#FF453A"
-                              StrokeThickness="2.5"
-                              StrokeDashArray="0.6,2.2"
-                              StrokeDashCap="Round"
-                              VerticalAlignment="Center"
-                              Visibility="Collapsed" />
+                        <controls:RecordingWaveform x:Name="VoiceWaveform" Width="28" Height="14" VerticalAlignment="Center" />
                     </StackPanel>
 
                     <!-- Center: Notch Space -->
@@ -884,42 +844,26 @@
                         </StackPanel>
 
                         <!-- Sound Recording Duration Timer (Red 00:05) -->
-                        <TextBlock x:Name="CompactRecordingDurationText"
+                        <TextBlock x:Name="CompactRecordingDurationText" Typography.NumeralAlignment="Tabular"
                                    Text="00:00"
                                    FontSize="15.5"
                                    FontWeight="Normal"
                                    Foreground="#FF3B30"
                                    VerticalAlignment="Center" />
 
-                        <!-- Apple-style Circular Button with Crisp White Ring and Rounded Red Square -->
-                        <Border x:Name="VoiceRecCircleButton"
-                                Width="28" Height="28"
-                                Margin="10,0,0,0"
-                                CornerRadius="14"
-                                Background="#01000000"
-                                BorderBrush="White"
-                                BorderThickness="1.8"
-                                Cursor="Hand"
-                                ToolTip="Pause / Resume Recording"
-                                Visibility="Collapsed"
-                                MouseDown="VoiceRecCircleButton_MouseDown"
-                                VerticalAlignment="Center">
-                            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <Border x:Name="VoiceRecButtonInnerSquare"
-                                        Width="11" Height="11"
-                                        CornerRadius="2.5"
-                                        Background="#FF3B30"
-                                        Visibility="Visible" />
-                                <StackPanel x:Name="VoiceRecButtonPauseBars"
-                                            Orientation="Horizontal"
-                                            VerticalAlignment="Center"
-                                            HorizontalAlignment="Center"
-                                            Visibility="Collapsed">
-                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF3B30" Margin="0,0,3,0" />
-                                    <Border Width="2.5" Height="10" CornerRadius="1" Background="#FF3B30" />
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                        <Button x:Name="VoiceRecCircleButton" Width="36" Height="36" Margin="12,0,0,0"
+                                Cursor="Hand" AutomationProperties.Name="Pause recording" ToolTip="Pause recording"
+                                Visibility="Collapsed" Click="VoiceRecPause_Click">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border CornerRadius="18" BorderThickness="1.6" BorderBrush="White" Background="Black">
+                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                            <TextBlock x:Name="VoicePauseIcon" FontFamily="Segoe Fluent Icons" Text="&#xE769;"
+                                       FontSize="17" Foreground="#FF453A" />
+                        </Button>
 
                         <!-- Privacy Indicators -->
                         <StackPanel x:Name="VoicePrivacyPanel"
@@ -1346,7 +1290,7 @@
                                    Text=""
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
@@ -1406,7 +1350,7 @@
                                    Text="Wi-Fi"
                                    FontSize="13.5"
                                    FontWeight="SemiBold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center"
                                    MaxWidth="190"
                                    TextTrimming="CharacterEllipsis" />
@@ -1430,7 +1374,7 @@
                                    Text="0"
                                    FontSize="16"
                                    FontWeight="Medium"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    HorizontalAlignment="Right"
                                    VerticalAlignment="Center"
                                    Margin="0,0,4,0" />
@@ -2739,16 +2683,16 @@
                         VerticalAlignment="Center"
                         Padding="18,12,18,12"
                         CornerRadius="14"
-                        Background="#16FFFFFF"
-                        BorderBrush="#38FFFFFF"
+                        Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource SurfaceBorderBrush}"
                         BorderThickness="1"
                         Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Foreground="White" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                         <TextBlock Text="Drop to Hold in Shelf"
                                    FontSize="13"
                                    FontWeight="SemiBold"
-                                   Foreground="White"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
                                    VerticalAlignment="Center" />
                     </StackPanel>
                 </Border>

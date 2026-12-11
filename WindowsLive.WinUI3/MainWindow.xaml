@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Window
     x:Class="WindowsLive.WinUI3.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -116,6 +116,23 @@
                                     </ComboBox>
                                 </Grid>
 
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Notch Theme" />
+                                        <TextBlock Text="Set the notch surface to Dark, Light, System Theme Tint, or Translucent." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ComboBox x:Name="NotchThemeCombo" Grid.Column="1" Width="230" SelectionChanged="NotchThemeCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Dark" Tag="Dark" />
+                                        <ComboBoxItem Content="Light" Tag="Light" />
+                                        <ComboBoxItem Content="Tint with System Theme" Tag="SystemTint" />
+                                        <ComboBoxItem Content="Translucent" Tag="Translucent" />
+                                    </ComboBox>
+                                </Grid>
+
                                 <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
                                 <Grid>
@@ -198,9 +215,9 @@
                                         <Grid x:Name="PreviewClockContent" Visibility="Collapsed">
                                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Left">
                                                 <Ellipse x:Name="PreviewAccentDot" Width="8" Height="8" Fill="#A3E635" />
-                                                <TextBlock Text="19:45" Foreground="White" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="PreviewTimeText" Text="19:45" Foreground="White" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
                                             </StackPanel>
-                                            <TextBlock Text="24°C" Foreground="#9CA3AF" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                                            <TextBlock x:Name="PreviewWeatherText" Text="24°C" Foreground="#9CA3AF" FontSize="11" VerticalAlignment="Center" HorizontalAlignment="Right" />
                                         </Grid>
                                     </Border>
                                 </Border>

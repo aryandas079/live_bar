@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -150,6 +150,13 @@ public sealed partial class MainWindow : Window
             _lastSettingsSnapshot = System.Text.Json.JsonSerializer.Serialize(_settings);
 
             NotchModeCombo.SelectedIndex = _settings.IsNotchAttachedMode ? 0 : 1;
+            NotchThemeCombo.SelectedIndex = _settings.NotchTheme switch
+            {
+                "Light" => 1,
+                "SystemTint" => 2,
+                "Translucent" => 3,
+                _ => 0
+            };
             HideMaximizedToggle.IsOn = _settings.HideInMaximizedOrFullScreen;
             RevealHoverToggle.IsOn = _settings.RevealOnWebcamHover;
             HoverHeightSlider.Value = _settings.WebcamHoverHeight;
@@ -201,6 +208,7 @@ public sealed partial class MainWindow : Window
         if (_isLoading) return false;
 
         _settings.IsNotchAttachedMode = NotchModeCombo.SelectedIndex == 0;
+        _settings.NotchTheme = (NotchThemeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "Dark";
         _settings.HideInMaximizedOrFullScreen = HideMaximizedToggle.IsOn;
         _settings.RevealOnWebcamHover = RevealHoverToggle.IsOn;
         _settings.WebcamHoverHeight = HoverHeightSlider.Value;
@@ -274,22 +282,55 @@ public sealed partial class MainWindow : Window
         PreviewClockContent.Visibility = ModWeatherToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
         PreviewPill.Margin = attached ? new Thickness(0) : new Thickness(0, 10, 0, 0);
         PreviewPill.CornerRadius = attached ? new CornerRadius(0, 0, r, r) : new CornerRadius(r);
-        PreviewPill.BorderThickness = ShowShadowToggle.IsOn ? new Thickness(1) : new Thickness(0);
-        PreviewPill.BorderBrush = ShowShadowToggle.IsOn
-            ? new SolidColorBrush(Color.FromArgb(64, 255, 255, 255))
+        var accentColor = (!UseSystemAccentToggle.IsOn && TryParseHexColor(_settings.CustomAccentHex, out Color customAccent))
+            ? customAccent
+            : new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent);
+
+        string themeMode = (NotchThemeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? _settings.NotchTheme;
+        var ui = new Windows.UI.ViewManagement.UISettings();
+        var sysBg = ui.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
+        bool systemIsLight = sysBg.R > 128;
+
+        Color pillBg;
+        Color pillBorder;
+        bool isDarkSurface;
+
+        switch (themeMode)
+        {
+            case "Light":
+                isDarkSurface = false;
+                pillBg = Color.FromArgb(255, 245, 245, 247);
+                pillBorder = Color.FromArgb(50, 0, 0, 0);
+                break;
+            case "SystemTint":
+                isDarkSurface = !systemIsLight;
+                pillBg = systemIsLight
+                    ? Color.FromArgb(255, (byte)(244 * 0.84 + accentColor.R * 0.16), (byte)(245 * 0.84 + accentColor.G * 0.16), (byte)(248 * 0.84 + accentColor.B * 0.16))
+                    : Color.FromArgb(255, (byte)(10 + accentColor.R * 0.22), (byte)(10 + accentColor.G * 0.22), (byte)(14 + accentColor.B * 0.22));
+                pillBorder = Color.FromArgb(110, accentColor.R, accentColor.G, accentColor.B);
+                break;
+            case "Translucent":
+                isDarkSurface = true;
+                pillBg = Color.FromArgb(168, 13, 14, 18);
+                pillBorder = Color.FromArgb(88, 255, 255, 255);
+                break;
+            default:
+                isDarkSurface = true;
+                pillBg = Color.FromArgb(255, 11, 11, 13);
+                pillBorder = Color.FromArgb(64, 255, 255, 255);
+                break;
+        }
+
+        PreviewPill.Background = new SolidColorBrush(pillBg);
+        PreviewTimeText.Foreground = new SolidColorBrush(isDarkSurface ? Colors.White : Color.FromArgb(255, 20, 20, 24));
+        PreviewWeatherText.Foreground = new SolidColorBrush(isDarkSurface ? Color.FromArgb(255, 156, 163, 175) : Color.FromArgb(255, 95, 95, 105));
+        PreviewPill.BorderThickness = (ShowShadowToggle.IsOn || themeMode == "Light" || themeMode == "Translucent") ? new Thickness(1) : new Thickness(0);
+        PreviewPill.BorderBrush = ShowShadowToggle.IsOn || themeMode == "Light" || themeMode == "Translucent"
+            ? new SolidColorBrush(pillBorder)
             : new SolidColorBrush(Colors.Transparent);
 
         CustomAccentPanel.Visibility = UseSystemAccentToggle.IsOn ? Visibility.Collapsed : Visibility.Visible;
-
-        if (!UseSystemAccentToggle.IsOn && TryParseHexColor(_settings.CustomAccentHex, out Color c))
-        {
-            PreviewAccentDot.Fill = new SolidColorBrush(c);
-        }
-        else
-        {
-            PreviewAccentDot.Fill = new SolidColorBrush(
-                new Windows.UI.ViewManagement.UISettings().GetColorValue(Windows.UI.ViewManagement.UIColorType.Accent));
-        }
+        PreviewAccentDot.Fill = new SolidColorBrush(accentColor);
     }
 
     private static bool TryParseHexColor(string? hex, out Color color)
@@ -408,6 +449,8 @@ public sealed partial class MainWindow : Window
     }
 
     private void NotchModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SaveCurrentSettings();
+
+    private void NotchThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SaveCurrentSettings();
 
     private void WeatherUnitCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SaveCurrentSettings();
 

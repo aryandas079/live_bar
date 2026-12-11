@@ -9,6 +9,7 @@ public class ThemeService
     public event Action? ThemeChanged;
 
     public bool IsDarkTheme { get; private set; } = true;
+    public string NotchThemeMode { get; private set; } = "Dark";
     public bool TransparencyEnabled { get; private set; } = true;
     public Color AccentColor { get; private set; }
     public SolidColorBrush AccentBrush { get; private set; } = new(Colors.DodgerBlue);
@@ -38,9 +39,23 @@ public class ThemeService
         };
     }
 
+    public void SetNotchTheme(string? mode)
+    {
+        string normalized = mode switch
+        {
+            "Light" => "Light",
+            "SystemTint" => "SystemTint",
+            "Translucent" => "Translucent",
+            _ => "Dark"
+        };
+        if (NotchThemeMode == normalized) return;
+        NotchThemeMode = normalized;
+        UpdateTheme();
+    }
+
     public void UpdateTheme()
     {
-        App.Log("ThemeService.UpdateTheme started");
+        App.Log($"ThemeService.UpdateTheme started (Mode={NotchThemeMode})");
         // 1. Check Light vs Dark theme and Transparency settings
         bool isLight = false;
         bool transparency = true;
@@ -64,8 +79,6 @@ public class ThemeService
         }
         catch { }
 
-        // Authentic Dynamic Island is always OLED dark by default
-        IsDarkTheme = true;
         TransparencyEnabled = transparency;
 
         // 2. Fetch system accent color directly from Windows Registry
@@ -95,32 +108,47 @@ public class ThemeService
         AccentBrush = new SolidColorBrush(AccentColor);
         AccentBrush.Freeze();
 
-        // 3. Totally Opaque Surface Brushes (Solid 255 alpha)
-        if (IsDarkTheme)
+        // 3. Apply selected Notch Theme palette
+        if (NotchThemeMode == "Light")
         {
-            // Dark Mode palette (OLED solid dark matching authentic Dynamic Island)
-            SurfaceDarkBrush = new SolidColorBrush(Color.FromRgb(10, 10, 12));
-            SurfaceBorderBrush = new SolidColorBrush(Color.FromArgb(48, 255, 255, 255));
-            SubtleHoverBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255));
-            TextPrimaryBrush = new SolidColorBrush(Color.FromRgb(255, 255, 255));
-            TextSecondaryBrush = new SolidColorBrush(Color.FromArgb(160, 255, 255, 255));
-            CardBackgroundBrush = new SolidColorBrush(Color.FromRgb(24, 24, 28));
-            PlayButtonBackgroundBrush = new SolidColorBrush(Colors.White);
-            PlayButtonForegroundBrush = new SolidColorBrush(Color.FromRgb(10, 10, 12));
-            CircleButtonBackgroundBrush = new SolidColorBrush(Color.FromArgb(48, 255, 255, 255));
+            IsDarkTheme = false;
+            ApplyLightPalette(Color.FromRgb(245, 245, 247), Color.FromArgb(50, 0, 0, 0), Color.FromRgb(230, 230, 236));
+        }
+        else if (NotchThemeMode == "SystemTint")
+        {
+            if (isLight)
+            {
+                IsDarkTheme = false;
+                var surface = BlendColors(Color.FromRgb(244, 245, 248), accent, 0.16);
+                var card = BlendColors(Color.FromRgb(229, 231, 238), accent, 0.20);
+                var border = Color.FromArgb(95, accent.R, accent.G, accent.B);
+                ApplyLightPalette(surface, border, card);
+            }
+            else
+            {
+                IsDarkTheme = true;
+                var surface = BlendColors(Color.FromRgb(10, 10, 14), accent, 0.22);
+                var card = BlendColors(Color.FromRgb(22, 22, 28), accent, 0.26);
+                var border = Color.FromArgb(110, accent.R, accent.G, accent.B);
+                ApplyDarkPalette(surface, border, card);
+            }
+        }
+        else if (NotchThemeMode == "Translucent")
+        {
+            IsDarkTheme = true;
+            ApplyDarkPalette(
+                Color.FromArgb(168, 13, 14, 18),
+                Color.FromArgb(88, 255, 255, 255),
+                Color.FromArgb(88, 32, 34, 42));
         }
         else
         {
-            // Light Mode palette (Matches Windows Light Theme, totally solid/opaque)
-            SurfaceDarkBrush = new SolidColorBrush(Color.FromRgb(245, 245, 247));
-            SurfaceBorderBrush = new SolidColorBrush(Color.FromArgb(50, 0, 0, 0));
-            SubtleHoverBrush = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0));
-            TextPrimaryBrush = new SolidColorBrush(Color.FromRgb(20, 20, 24));
-            TextSecondaryBrush = new SolidColorBrush(Color.FromRgb(95, 95, 105));
-            CardBackgroundBrush = new SolidColorBrush(Color.FromRgb(230, 230, 236));
-            PlayButtonBackgroundBrush = new SolidColorBrush(Color.FromRgb(20, 20, 24));
-            PlayButtonForegroundBrush = new SolidColorBrush(Colors.White);
-            CircleButtonBackgroundBrush = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0));
+            // Dark (default OLED solid dark)
+            IsDarkTheme = true;
+            ApplyDarkPalette(
+                Color.FromRgb(10, 10, 12),
+                Color.FromArgb(48, 255, 255, 255),
+                Color.FromRgb(24, 24, 28));
         }
 
         SurfaceDarkBrush.Freeze();
@@ -135,5 +163,40 @@ public class ThemeService
 
         App.Log("ThemeService.UpdateTheme finished successfully");
         ThemeChanged?.Invoke();
+    }
+
+    private void ApplyDarkPalette(Color surface, Color border, Color card)
+    {
+        SurfaceDarkBrush = new SolidColorBrush(surface);
+        SurfaceBorderBrush = new SolidColorBrush(border);
+        SubtleHoverBrush = new SolidColorBrush(Color.FromArgb(38, 255, 255, 255));
+        TextPrimaryBrush = new SolidColorBrush(Color.FromRgb(255, 255, 255));
+        TextSecondaryBrush = new SolidColorBrush(Color.FromArgb(168, 255, 255, 255));
+        CardBackgroundBrush = new SolidColorBrush(card);
+        PlayButtonBackgroundBrush = new SolidColorBrush(Colors.White);
+        PlayButtonForegroundBrush = new SolidColorBrush(Color.FromRgb(10, 10, 12));
+        CircleButtonBackgroundBrush = new SolidColorBrush(Color.FromArgb(48, 255, 255, 255));
+    }
+
+    private void ApplyLightPalette(Color surface, Color border, Color card)
+    {
+        SurfaceDarkBrush = new SolidColorBrush(surface);
+        SurfaceBorderBrush = new SolidColorBrush(border);
+        SubtleHoverBrush = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0));
+        TextPrimaryBrush = new SolidColorBrush(Color.FromRgb(20, 20, 24));
+        TextSecondaryBrush = new SolidColorBrush(Color.FromRgb(95, 95, 105));
+        CardBackgroundBrush = new SolidColorBrush(card);
+        PlayButtonBackgroundBrush = new SolidColorBrush(Color.FromRgb(20, 20, 24));
+        PlayButtonForegroundBrush = new SolidColorBrush(Colors.White);
+        CircleButtonBackgroundBrush = new SolidColorBrush(Color.FromArgb(25, 0, 0, 0));
+    }
+
+    private static Color BlendColors(Color baseColor, Color tintColor, double tintRatio)
+    {
+        double baseRatio = 1.0 - tintRatio;
+        return Color.FromRgb(
+            (byte)Math.Clamp(baseColor.R * baseRatio + tintColor.R * tintRatio, 0, 255),
+            (byte)Math.Clamp(baseColor.G * baseRatio + tintColor.G * tintRatio, 0, 255),
+            (byte)Math.Clamp(baseColor.B * baseRatio + tintColor.B * tintRatio, 0, 255));
     }
 }
