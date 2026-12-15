@@ -29,6 +29,9 @@ public class NotificationWatcherService
     public event Action<IslandNotification>? NotificationReceived;
     public event Action? NotificationsChanged;
 
+    /// <summary>Raised on the UI thread when a notification's buttons or reply box were found.</summary>
+    public event Action<IslandNotification>? ActionsDiscovered;
+
     public IReadOnlyList<IslandNotification> ActiveNotifications => _activeNotifications;
     public IslandNotification? LatestNotification => _activeNotifications.LastOrDefault();
     public int Count => _activeNotifications.Count;
@@ -69,6 +72,7 @@ public class NotificationWatcherService
                         Id = n.Id,
                         AppName = appName,
                         AppId = n.AppInfo?.Id ?? "",
+                        AppUserModelId = n.AppInfo?.AppUserModelId ?? "",
                         Title = string.IsNullOrWhiteSpace(title) ? appName : title,
                         Message = msg,
                         AppLogo = logo,
@@ -141,6 +145,7 @@ public class NotificationWatcherService
                         Id = n.Id,
                         AppName = appName,
                         AppId = n.AppInfo?.Id ?? "",
+                        AppUserModelId = n.AppInfo?.AppUserModelId ?? "",
                         Title = string.IsNullOrWhiteSpace(cleanTitle) ? appName : cleanTitle,
                         Message = cleanMsg,
                         AppLogo = logo,
@@ -151,6 +156,7 @@ public class NotificationWatcherService
                     _activeNotificationContent[n.Id] = contentSignature;
                     App.Log($"New notification detected: App={item.AppName}, Title={item.Title}, Message={item.Message}");
                     NotificationReceived?.Invoke(item);
+                    ProbeActions(item);
                 }
                 else if (_activeNotificationContent.TryGetValue(n.Id, out var prevContent) && prevContent != contentSignature)
                 {
@@ -208,7 +214,7 @@ public class NotificationWatcherService
 
                 if (elements.Count >= 2)
                 {
-                    string msg = string.Join(" â€¢ ", elements.Skip(1));
+                    string msg = string.Join(" \u2022 ", elements.Skip(1));
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"[ \t]*\r?\n[ \t]*", "\n");
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"\n{2,}", "\n");
                     return (elements[0]!, msg.Trim());
@@ -391,6 +397,35 @@ public class NotificationWatcherService
     {
         [PreserveSig]
         int GetImage(SIZE size, SIIGBF flags, out IntPtr phbm);
+    }
+
+    private void ProbeActions(IslandNotification item)
+    {
+        // Windows only draws a pop-up for a few seconds, and not at all under Do not disturb.
+        _ = Task.Run(() =>
+        {
+            ToastProbe? probe;
+            try
+            {
+                probe = ToastAutomation.ProbePopup(item.Title, TimeSpan.FromSeconds(3));
+            }
+            catch (Exception ex)
+            {
+                App.Log($"Couldn't read the buttons of '{item.Title}': {ex.Message}");
+                return;
+            }
+            App.Log(probe == null
+                ? $"No pop-up found for '{item.Title}' (hidden by Do not disturb, or already gone)"
+                : $"Pop-up for '{item.Title}': buttons=[{string.Join(", ", probe.Actions)}], replyBox={probe.HasReplyBox}");
+            if (probe == null) return;
+            _dispatcher.BeginInvoke(() =>
+            {
+                item.ActionLabels = probe.Actions;
+                item.SupportsReply = probe.HasReplyBox;
+                item.ReplyHint = probe.ReplyHint;
+                ActionsDiscovered?.Invoke(item);
+            });
+        });
     }
 
     public void Dismiss(uint id)

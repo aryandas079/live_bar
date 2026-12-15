@@ -396,6 +396,7 @@ public partial class MainWindow : Window
             _clipboardService.ClipboardTextChanged += OnClipboardTextChanged;
             _notificationService.NotificationReceived += OnNotificationReceived;
             _notificationService.NotificationsChanged += OnNotificationsChanged;
+            _notificationService.ActionsDiscovered += OnNotificationActionsDiscovered;
             _focusAssistService.FocusAssistChanged += OnFocusAssistChanged;
             _nightLightService.NightModeChanged += OnNightModeChanged;
             _bluetoothService.DeviceConnected += OnBluetoothDeviceConnected;
@@ -453,34 +454,16 @@ public partial class MainWindow : Window
             _notificationAlertTimer.Tick += (s, e) =>
             {
                 _notificationAlertTimer.Stop();
-                if (_isExpanded && _activeCategory == IslandCategory.AppNotification && IsPointerOverDock)
+                // Stay while the pointer is on the card, a reply is being written or one is being sent.
+                if (_isNotificationReplying || _notificationBusy ||
+                    (_isExpanded && _activeCategory == IslandCategory.AppNotification && IsPointerOverDock))
                 {
                     _notificationAlertTimer.Start();
                     return;
                 }
 
                 // Disappear after exactly 5s once shown
-                _isNotificationAlertActive = false;
-                if (_currentNotification != null)
-                {
-                    _notificationService.Dismiss(_currentNotification.Id);
-                    _currentNotification = null;
-                }
-
-                // If currently showing notification category, switch active category to whatever background task is live
-                if (_activeCategory == IslandCategory.AppNotification)
-                {
-                    _activeCategory = IslandCategory.MediaPlayback;
-                }
-
-                if (_isExpanded)
-                {
-                    CollapseDock();
-                }
-                else
-                {
-                    UpdateCompactViewVisibility();
-                }
+                EndNotificationAlert(dismissFromWindows: true);
             };
 
             _autoCollapseTimer = new DispatcherTimer(DispatcherPriority.Input)
@@ -4070,18 +4053,260 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _isNotificationReplying;
+    private bool _notificationBusy;
+    private uint _notificationUiId;
+
     private void UpdateNotificationUI(IslandNotification notif)
     {
+        if (_notificationUiId != notif.Id)
+        {
+            // A different notification: drop any half-written reply and the last result.
+            _notificationUiId = notif.Id;
+            ResetNotificationReply();
+        }
+
+        NotificationAppText.Text = notif.AppName;
         NotificationTitleText.Text = notif.DisplayTitle;
         NotificationSubtext.Text = string.IsNullOrWhiteSpace(notif.Message) ? "Notification" : notif.Message;
         NotificationTimeText.Text = "now";
         CompactNotifCountText.Text = Math.Max(1, _notificationService.Count).ToString();
+        RenderNotificationActions(notif);
 
         CompactNotifIcon.SetNotification(notif);
         ExpandedNotifIcon.SetNotification(notif);
         NotificationContentScroller.ScrollToTop();
         if (_isExpanded && _activeCategory == IslandCategory.AppNotification)
             ResizeExpandedDock();
+    }
+
+    /// <summary>Reply is offered where it is known to work, or for chat apps until a try shows otherwise.</summary>
+    private static bool CanReply(IslandNotification notif) => notif.SupportsReply ?? notif.IsMessagingApp;
+
+    private System.Windows.Controls.Button MakeNotificationChip(string label, RoutedEventHandler click, bool primary = false)
+    {
+        var chip = new System.Windows.Controls.Button { Content = label, Style = (Style)ViewAppNotification.Resources["NotifChip"] };
+        if (primary)
+        {
+            chip.SetResourceReference(BackgroundProperty, "AccentColorBrush");
+            chip.Foreground = Brushes.White;
+        }
+        chip.Click += click;
+        return chip;
+    }
+
+    private void RenderNotificationActions(IslandNotification notif)
+    {
+        NotificationActionsPanel.Children.Clear();
+        NotificationActionsPanel.Visibility = _isNotificationReplying ? Visibility.Collapsed : Visibility.Visible;
+        if (_isNotificationReplying) return;
+
+        bool reply = CanReply(notif);
+        if (reply) NotificationActionsPanel.Children.Add(MakeNotificationChip("Reply", NotificationReply_Click, primary: true));
+
+        // The notification's own buttons, other than the one the reply box already covers.
+        foreach (string label in notif.ActionLabels)
+        {
+            if (reply && System.Text.RegularExpressions.Regex.IsMatch(label, @"^\s*(reply|send)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) continue;
+            var chip = MakeNotificationChip(label, NotificationAction_Click);
+            chip.Tag = label;
+            NotificationActionsPanel.Children.Add(chip);
+        }
+
+        if (!string.IsNullOrWhiteSpace(notif.AppUserModelId))
+            NotificationActionsPanel.Children.Add(MakeNotificationChip("Open", NotificationOpen_Click));
+        NotificationActionsPanel.Children.Add(MakeNotificationChip("Dismiss", NotificationDismiss_Click));
+    }
+
+    private void OnNotificationActionsDiscovered(IslandNotification notif)
+    {
+        if (_currentNotification?.Id != notif.Id || _notificationBusy) return;
+        RenderNotificationActions(notif);
+        if (_isExpanded && _activeCategory == IslandCategory.AppNotification) ResizeExpandedDock();
+    }
+
+    private void ShowNotificationStatus(string? text, string color = "#8CFFFFFF")
+    {
+        NotificationStatusText.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
+        NotificationStatusText.Text = text ?? "";
+        NotificationStatusText.Foreground = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+    }
+
+    private void ResetNotificationReply()
+    {
+        _isNotificationReplying = false;
+        _notificationBusy = false;
+        NotificationReplyBar.Visibility = Visibility.Collapsed;
+        NotificationReplyBox.Text = "";
+        NotificationReplyBox.IsEnabled = true;
+        NotificationSendButton.IsEnabled = true;
+        ShowNotificationStatus(null);
+        WindowHelper.SetActivationEnabled(this, false);
+    }
+
+    private void EndNotificationAlert(bool dismissFromWindows)
+    {
+        _notificationAlertTimer.Stop();
+        _isNotificationAlertActive = false;
+        if (_currentNotification != null)
+        {
+            if (dismissFromWindows) _notificationService.Dismiss(_currentNotification.Id);
+            _currentNotification = null;
+        }
+        ResetNotificationReply();
+
+        // If this card was showing, fall back to whatever else is live.
+        if (_activeCategory == IslandCategory.AppNotification) _activeCategory = IslandCategory.MediaPlayback;
+
+        if (_isExpanded) CollapseDock();
+        else UpdateCompactViewVisibility();
+    }
+
+    private void NotificationReply_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_currentNotification is not { } notif) return;
+        _notificationAlertTimer.Stop();
+        _isNotificationReplying = true;
+        ShowNotificationStatus(null);
+        NotificationReplyHint.Text = string.IsNullOrWhiteSpace(notif.ReplyHint) ? $"Reply to {notif.DisplayTitle}" : notif.ReplyHint;
+        NotificationReplyBar.Visibility = Visibility.Visible;
+        RenderNotificationActions(notif);
+        ResizeExpandedDock();
+
+        // Typing needs the window to take keyboard focus, which it normally refuses.
+        WindowHelper.SetActivationEnabled(this, true);
+        Activate();
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            NotificationReplyBox.Focus();
+            Keyboard.Focus(NotificationReplyBox);
+        });
+    }
+
+    private void NotificationReplyBox_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        WindowHelper.SetActivationEnabled(this, true);
+        Activate();
+    }
+
+    private void NotificationReplyBox_TextChanged(object sender, TextChangedEventArgs e) =>
+        NotificationReplyHint.Visibility = NotificationReplyBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    private void NotificationReplyBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        {
+            e.Handled = true;
+            NotificationSend_Click(sender, e);
+        }
+        else if (e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            CancelNotificationReply();
+        }
+    }
+
+    private void CancelNotificationReply()
+    {
+        if (_notificationBusy) return;
+        _isNotificationReplying = false;
+        NotificationReplyBar.Visibility = Visibility.Collapsed;
+        NotificationReplyBox.Text = "";
+        WindowHelper.SetActivationEnabled(this, false);
+        if (_currentNotification != null) RenderNotificationActions(_currentNotification);
+        ResizeExpandedDock();
+        _notificationAlertTimer.Stop();
+        _notificationAlertTimer.Start();
+    }
+
+    private async void NotificationSend_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        string text = NotificationReplyBox.Text.Trim();
+        if (_notificationBusy || text.Length == 0 || _currentNotification is not { } notif) return;
+
+        _notificationBusy = true;
+        NotificationReplyBox.IsEnabled = NotificationSendButton.IsEnabled = false;
+        ShowNotificationStatus("Sending\u2026");
+        ResizeExpandedDock();
+
+        var (result, _) = await Task.Run(() => ToastAutomation.Reply(notif.AppName, notif.Title, text));
+        _notificationBusy = false;
+        NotificationReplyBox.IsEnabled = NotificationSendButton.IsEnabled = true;
+
+        switch (result)
+        {
+            case ToastReplyResult.Sent:
+                ShowNotificationStatus("Sent \u2713", "#30D158");
+                NotificationReplyBar.Visibility = Visibility.Collapsed;
+                _notificationBusy = true; // keeps the card open for a moment
+                await Task.Delay(1100);
+                _notificationBusy = false;
+                if (_currentNotification?.Id == notif.Id) EndNotificationAlert(dismissFromWindows: true);
+                return;
+            case ToastReplyResult.NoReplyBox:
+                // Windows shows no reply box for this one, so stop offering it.
+                notif.SupportsReply = false;
+                _isNotificationReplying = false;
+                NotificationReplyBar.Visibility = Visibility.Collapsed;
+                WindowHelper.SetActivationEnabled(this, false);
+                ShowNotificationStatus("This app doesn't allow quick replies. Open it to reply.", "#FF9F0A");
+                RenderNotificationActions(notif);
+                break;
+            case ToastReplyResult.NotFound:
+                ShowNotificationStatus("Windows no longer has this notification. Open the app to reply.", "#FF9F0A");
+                break;
+            default:
+                ShowNotificationStatus("Couldn't send that. Try again, or open the app.", "#FF9F0A");
+                break;
+        }
+        ResizeExpandedDock();
+    }
+
+    private async void NotificationAction_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_notificationBusy || sender is not System.Windows.Controls.Button { Tag: string label } || _currentNotification is not { } notif) return;
+
+        _notificationBusy = true;
+        ShowNotificationStatus("Working\u2026");
+        ResizeExpandedDock();
+        var (pressed, _) = await Task.Run(() => ToastAutomation.Press(notif.AppName, notif.Title, label));
+        _notificationBusy = false;
+
+        if (pressed)
+        {
+            ShowNotificationStatus($"{label} \u2713", "#30D158");
+            _notificationBusy = true;
+            await Task.Delay(900);
+            _notificationBusy = false;
+            if (_currentNotification?.Id == notif.Id) EndNotificationAlert(dismissFromWindows: true);
+            return;
+        }
+        ShowNotificationStatus($"Couldn't press \u201c{label}\u201d. Open the app instead.", "#FF9F0A");
+        ResizeExpandedDock();
+    }
+
+    private void NotificationOpen_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_currentNotification is not { } notif) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{notif.AppUserModelId}") { UseShellExecute = false });
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Couldn't open {notif.AppName}: {ex.Message}");
+        }
+        EndNotificationAlert(dismissFromWindows: true);
+    }
+
+    private void NotificationDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        EndNotificationAlert(dismissFromWindows: true);
     }
 
     #region Live Lyrics / Captions

@@ -25,6 +25,13 @@ public class IslandNotification
     public uint Id { get; set; }
     public string AppName { get; set; } = "Notification";
     public string AppId { get; set; } = "";
+    /// <summary>Identifies the app to Windows; used to open it.</summary>
+    public string AppUserModelId { get; set; } = "";
+    /// <summary>The notification's own buttons, when they could be read from its pop-up.</summary>
+    public IReadOnlyList<string> ActionLabels { get; set; } = [];
+    /// <summary>True or false once known from the pop-up or an attempt; null while unknown.</summary>
+    public bool? SupportsReply { get; set; }
+    public string? ReplyHint { get; set; }
     public string Title { get; set; } = "";
     public string Message { get; set; } = "";
     public BitmapImage? AppLogo { get; set; }

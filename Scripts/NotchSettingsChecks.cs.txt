@@ -279,6 +279,39 @@ static class Program
             Call("ToggleTimerSetup"); Layout();
             Save(s => s.EnableTimer = true);
 
+            // Notification card: emoji, quick reply and actions
+            Save(s => { s.EnableNotifications = true; s.CompactWidth = 160; s.CompactHeight = 36; s.IsNotchAttachedMode = true; });
+            var toastCard = Get<FrameworkElement>("ViewAppNotification");
+            var cardSurface = Get<FrameworkElement>("IslandContainer");
+            var chips = Get<System.Windows.Controls.Panel>("NotificationActionsPanel");
+            string[] ChipLabels() => chips.Children.OfType<System.Windows.Controls.Button>().Select(b => (string)b.Content).ToArray();
+            int Pictures(DependencyObject node) => node is System.Windows.Controls.Image ? 1 :
+                Enumerable.Range(0, VisualTreeHelper.GetChildrenCount(node)).Sum(i => Pictures(VisualTreeHelper.GetChild(node, i)));
+            bool Picture(string name) => Pictures(Get<DependencyObject>(name)) > 0;
+            Call("OnNotificationReceived", new IslandNotification { AppName = "WhatsApp", Title = "Amelie \U0001F44D", Message = "Hey! \U0001F44D coming tonight? \U0001F389 \u2764\uFE0F \U0001F468\u200D\U0001F469\u200D\U0001F467 Caf\u00E9 \u2014 \u201Cquotes\u201D \u4F60\u597D",
+                AppUserModelId = "Test.App!App", ActionLabels = new[] { "Mark as read" } });
+            Get<DispatcherTimer>("_notificationAlertTimer").Stop();
+            Layout(); Pump(600); Layout();
+            Check(Picture("NotificationSubtext") && Picture("NotificationTitleText"), "Emoji in the title and message are drawn as colour pictures inside the text");
+            Check(ChipLabels().SequenceEqual(new[] { "Reply", "Mark as read", "Open", "Dismiss" }), "A chat notification offers Reply, its own button, Open and Dismiss: " + string.Join(",", ChipLabels()));
+            Check(cardSurface.ActualWidth >= toastCard.ActualWidth + 60 && cardSurface.ActualHeight >= toastCard.ActualHeight + 30, $"The notification card fits inside the notch ({cardSurface.ActualWidth:0}x{cardSurface.ActualHeight:0})");
+            Capture("notification-card");
+            chips.Children.OfType<System.Windows.Controls.Button>().First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Layout(); Pump(600); Layout();
+            Check(Visible("NotificationReplyBar") && chips.Visibility != Visibility.Visible, "Reply opens the reply box in place of the buttons");
+            Get<System.Windows.Controls.TextBox>("NotificationReplyBox").Text = "On my way \U0001F44D";
+            Capture("notification-card-reply");
+            Check(cardSurface.ActualWidth >= toastCard.ActualWidth + 60 && cardSurface.ActualHeight >= toastCard.ActualHeight + 30, $"The reply box fits inside the notch ({cardSurface.ActualWidth:0}x{cardSurface.ActualHeight:0})");
+            Call("CancelNotificationReply");
+            Layout();
+            Check(!Visible("NotificationReplyBar") && chips.Visibility == Visibility.Visible, "Escape closes the reply box");
+            Call("OnNotificationReceived", new IslandNotification { AppName = "Microsoft Edge", Title = "Download finished", Message = "report.pdf" });
+            Get<DispatcherTimer>("_notificationAlertTimer").Stop(); Layout();
+            Check(ChipLabels().SequenceEqual(new[] { "Dismiss" }), "An app that is not a chat app offers no Reply: " + string.Join(",", ChipLabels()));
+            Call("NotificationDismiss_Click", null, new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Layout();
+            Check(!Get<bool>("_isNotificationAlertActive") && !Get<bool>("_isExpanded"), "Dismiss closes the card");
+            Save(s => s.EnableNotifications = false);
+
             Save(s => s.EnableBatteryAndPower = true);
             Call("ShowBatteryAlert", BatteryAlertType.Charging);
             Check(Visible("CompactChargingView"), "Battery alerts appear when enabled");
