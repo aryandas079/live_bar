@@ -1,4 +1,4 @@
-param([switch]$PopupOnly, [switch]$RecordingOnly, [switch]$LiveRecording)
+param([switch]$PopupOnly)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ('WindowsLive.NotchSettings.' + [Guid]::NewGuid().ToString('N'))
@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Path $testRoot | Out-Null
 
 # Exercise production XAML, settings watcher and window code in an isolated host.
 # Disable background OS watchers and replace startup registration/network I/O;
-# no user settings, startup entries, media or recording applications are changed.
+# no user settings, startup entries or media applications are changed.
 foreach ($directory in @('Controls', 'Models', 'Resources', 'Services')) {
     Copy-Item (Join-Path $projectRoot $directory) $testRoot -Recurse
 }
@@ -56,10 +56,7 @@ if ($PopupOnly) {
 }
 Set-Content (Join-Path $testRoot 'Program.cs') $checksCode
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-$checkArgs = @()
-if ($RecordingOnly) { $checkArgs += '--recording-only' }
-if ($LiveRecording) { $checkArgs += '--live-recording' }
-dotnet run --project $projectPath -c Release -p:NuGetAudit=false --disable-build-servers -- @checkArgs
+dotnet run --project $projectPath -c Release -p:NuGetAudit=false --disable-build-servers
 $checksExitCode = $LASTEXITCODE
 $previewDirectory = Join-Path $projectRoot 'scratch/notch-settings'
 New-Item -ItemType Directory -Path $previewDirectory -Force | Out-Null

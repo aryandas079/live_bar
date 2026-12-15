@@ -59,8 +59,8 @@ public class NotificationWatcherService
                 var existing = await _listener.GetNotificationsAsync(NotificationKinds.Toast);
                 foreach (var n in existing)
                 {
-                    var (title, msg, alarmTitle) = ExtractTexts(n);
-                    var logo = alarmTitle == null ? await LoadAppLogoAsync(n) : null;
+                    var (title, msg) = ExtractTexts(n);
+                    var logo = await LoadAppLogoAsync(n);
                     string appName = n.AppInfo?.DisplayInfo?.DisplayName ?? "Notification";
                     if (string.IsNullOrWhiteSpace(appName)) appName = "Notification";
 
@@ -69,11 +69,10 @@ public class NotificationWatcherService
                         Id = n.Id,
                         AppName = appName,
                         AppId = n.AppInfo?.Id ?? "",
-                        ClockAlarmTitle = alarmTitle,
                         Title = string.IsNullOrWhiteSpace(title) ? appName : title,
                         Message = msg,
                         AppLogo = logo,
-                        ReceivedTime = alarmTitle != null ? n.CreationTime.LocalDateTime : DateTime.Now
+                        ReceivedTime = DateTime.Now
                     };
                     _activeNotifications.Add(item);
                     _activeNotificationContent[n.Id] = $"{title}|{msg}";
@@ -121,7 +120,7 @@ public class NotificationWatcherService
             foreach (var n in notifs)
             {
                 currentIds.Add(n.Id);
-                var (title, msg, alarmTitle) = ExtractTexts(n);
+                var (title, msg) = ExtractTexts(n);
                 string contentSignature = $"{title}|{msg}";
 
                 var existingItem = _activeNotifications.FirstOrDefault(x => x.Id == n.Id);
@@ -130,7 +129,7 @@ public class NotificationWatcherService
                 {
                     // Brand new notification
                     changed = true;
-                    var logo = alarmTitle == null ? await LoadAppLogoAsync(n) : null;
+                    var logo = await LoadAppLogoAsync(n);
                     string appName = UwpResourceResolver.Clean(n.AppInfo?.DisplayInfo?.DisplayName, "Notification");
                     if (string.IsNullOrWhiteSpace(appName)) appName = "Notification";
 
@@ -142,11 +141,10 @@ public class NotificationWatcherService
                         Id = n.Id,
                         AppName = appName,
                         AppId = n.AppInfo?.Id ?? "",
-                        ClockAlarmTitle = alarmTitle,
                         Title = string.IsNullOrWhiteSpace(cleanTitle) ? appName : cleanTitle,
                         Message = cleanMsg,
                         AppLogo = logo,
-                        ReceivedTime = alarmTitle != null ? n.CreationTime.LocalDateTime : DateTime.Now
+                        ReceivedTime = DateTime.Now
                     };
 
                     _activeNotifications.Add(item);
@@ -162,8 +160,7 @@ public class NotificationWatcherService
                     string cleanTitle = UwpResourceResolver.Clean(title, existingItem.AppName);
                     existingItem.Title = string.IsNullOrWhiteSpace(cleanTitle) ? existingItem.AppName : cleanTitle;
                     existingItem.Message = UwpResourceResolver.Clean(msg, "");
-                    existingItem.ClockAlarmTitle = alarmTitle;
-                    existingItem.ReceivedTime = alarmTitle != null ? n.CreationTime.LocalDateTime : DateTime.Now;
+                    existingItem.ReceivedTime = DateTime.Now;
 
                     App.Log($"Notification updated: App={existingItem.AppName}, Title={existingItem.Title}, Message={existingItem.Message}");
                     NotificationReceived?.Invoke(existingItem);
@@ -197,7 +194,7 @@ public class NotificationWatcherService
         }
     }
 
-    private (string title, string message, string? alarmTitle) ExtractTexts(UserNotification n)
+    private (string title, string message) ExtractTexts(UserNotification n)
     {
         string fallbackApp = UwpResourceResolver.Clean(n.AppInfo?.DisplayInfo?.DisplayName, "Notification");
         try
@@ -205,37 +202,29 @@ public class NotificationWatcherService
             var toast = n.Notification?.Visual?.GetBinding(KnownNotificationBindings.ToastGeneric);
             if (toast != null)
             {
-                var rawText = toast.GetTextElements().Select(t => t.Text?.Trim()).ToArray();
-                var elements = rawText.Select(t => UwpResourceResolver.Clean(t, fallbackApp))
+                var elements = toast.GetTextElements().Select(t => UwpResourceResolver.Clean(t.Text?.Trim(), fallbackApp))
                     .Where(t => !string.IsNullOrEmpty(t))
                     .ToList();
 
                 if (elements.Count >= 2)
                 {
-                    string msg = string.Join(" • ", elements.Skip(1));
+                    string msg = string.Join(" â€¢ ", elements.Skip(1));
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"[ \t]*\r?\n[ \t]*", "\n");
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"\n{2,}", "\n");
-                    string? alarmTitle = null;
-                    if (n.AppInfo?.AppUserModelId == WindowsClockWatcherService.AppUserModelId &&
-                        rawText.Length > 1 && (rawText[0] == "Alarm" ||
-                            rawText[0]?.StartsWith("ms-resource:AlarmButton/", StringComparison.OrdinalIgnoreCase) == true))
-                    {
-                        alarmTitle = UwpResourceResolver.Clean(rawText[1], "Alarm");
-                    }
-                    return (elements[0]!, msg.Trim(), alarmTitle);
+                    return (elements[0]!, msg.Trim());
                 }
                 else if (elements.Count == 1)
                 {
                     string msg = elements[0]!;
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"[ \t]*\r?\n[ \t]*", "\n");
                     msg = System.Text.RegularExpressions.Regex.Replace(msg, @"\n{2,}", "\n");
-                    return (fallbackApp, msg.Trim(), null);
+                    return (fallbackApp, msg.Trim());
                 }
             }
         }
         catch { }
 
-        return (fallbackApp, "New notification received", null);
+        return (fallbackApp, "New notification received");
     }
 
     private async Task<BitmapImage?> LoadAppLogoAsync(UserNotification n)
@@ -402,50 +391,6 @@ public class NotificationWatcherService
     {
         [PreserveSig]
         int GetImage(SIZE size, SIIGBF flags, out IntPtr phbm);
-    }
-
-    public async Task<bool> ControlClockAlarmAsync(IslandNotification alarm, bool snooze)
-    {
-        if (_listener is not { } listener || alarm.ClockAlarmTitle is not { } title) return false;
-
-        async Task<bool> AlarmIsPresentAsync() =>
-            (await listener.GetNotificationsAsync(NotificationKinds.Toast)).Any(n =>
-                n.Id == alarm.Id && n.AppInfo?.AppUserModelId == WindowsClockWatcherService.AppUserModelId);
-
-        try
-        {
-            if (listener.GetAccessStatus() != UserNotificationListenerAccessStatus.Allowed) return false;
-            if (!await AlarmIsPresentAsync()) return true;
-
-            var result = await Task.Run(() => WindowsClockAlarmActions.TryControl(alarm.AppName, title, alarm.ReceivedTime, snooze));
-            if (!result.Invoked)
-            {
-                App.Log("Windows Clock alarm action is unavailable.");
-                return false;
-            }
-
-            for (int attempt = 0; attempt < 15; attempt++)
-            {
-                if (!await AlarmIsPresentAsync())
-                {
-                    await _dispatcher.InvokeAsync(PollNotificationsAsync).Task.Unwrap();
-                    if (result.OpenedCenter)
-                    {
-                        try { await Task.Run(WindowsClockAlarmActions.CloseNotificationCenter); }
-                        catch (Exception ex) { App.Log($"Could not close Notification Center: {ex.Message}"); }
-                    }
-                    App.Log(snooze ? "Windows Clock accepted Snooze." : "Windows Clock accepted Dismiss.");
-                    return true;
-                }
-                await Task.Delay(100);
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"Windows Clock alarm action failed: {ex.Message}");
-        }
-
-        return false;
     }
 
     public void Dismiss(uint id)

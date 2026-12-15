@@ -99,7 +99,6 @@ public partial class MainWindow : Window
     private readonly ThemeService _themeService;
     private readonly SettingsService _settingsService;
     private readonly AppStateTracker _appStateTracker;
-    private readonly FocusTimerService _focusService;
     private readonly ClipboardWatcherService _clipboardService;
     private readonly NotificationWatcherService _notificationService;
     private readonly DispatcherTimer _clockTimer;
@@ -109,7 +108,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _unlockAlertTimer;
     private readonly DispatcherTimer _topMostTimer;
     private readonly DispatcherTimer _webcamHoverTimer;
-    private readonly DispatcherTimer _timerHoverExitTimer;
+    private readonly DispatcherTimer _eventHoverExitTimer;
     private readonly LyricsService _lyricsService;
     private bool _isHoverRevealed = false;
     private bool _isDockHiding = false;
@@ -118,7 +117,9 @@ public partial class MainWindow : Window
     private bool IsWindowMaximizedOrFullScreen =>
         (_settingsService?.Current.HideInMaximizedOrFullScreen ?? true) &&
         (_appStateTracker?.IsMaximizedOrFullScreen ?? false);
-    private bool CanAutoShowDock => !IsWindowMaximizedOrFullScreen || _isHoverRevealed;
+    // A finished timer has to be seen, even over a full-screen app.
+    private bool CanAutoShowDock => !IsWindowMaximizedOrFullScreen || _isHoverRevealed ||
+        _notchTimer.State == TimerState.Finished;
     private const double ExpandedLyricsWidth = 450.0;
     private const double ExpandedLyricsHeight = 94.0;
 
@@ -138,30 +139,16 @@ public partial class MainWindow : Window
     private const double CompactSilentRingWidth = 240.0;
     private const double CompactDndWidth = 260.0;
     private const double CompactNightModeWidth = 240.0;
-    private const double CompactAlarmWidth = 130.0;
     private const double CompactBluetoothWidth = 230.0;
-    private const double CompactIncomingCallWidth = 260.0;
     private const double ExpandedBluetoothWidth = 450.0;
     private const double ExpandedBluetoothHeight = 68.0;
     private const double CompactPowerEfficiencyWidth = 250.0;
     private const double CompactPowerBalancedWidth = 200.0;
     private const double CompactPowerPerformanceWidth = 235.0;
-    private const double CompactTimerWidth = 240.0;
-    private const double CompactRecordingWidth = 210.0;
-    private const double CompactScreenRecordingWidth = CompactDefaultWidth;
-    private const double CompactSplitLeadingWidth = CompactMediaWidth;
-    private const double DetachedBubbleWidth = 78.0;
-    private const double DetachedBubbleGap = 16.0;
-    private const double ActivityIndicatorBlinkIntervalMs = 1000.0;
     private const double CompactHeight = 36.0;
-    private const double ActivityHoverHeight = 82.0;
-    private const double VoiceRecordingHoverWidth = 430.0;
-    private const double TimerHoverWidth = 260.0;
-    private const double AlarmHoverWidth = 260.0;
     private const double ExpandedWidth = 460.0;
     private const double ExpandedHeight = 86.0;
     private static readonly TimeSpan HoverExitGracePeriod = TimeSpan.FromMilliseconds(95);
-    private static readonly TimeSpan DockResizeDuration = TimeSpan.FromMilliseconds(240);
     private static readonly TimeSpan DockContentFadeDuration = TimeSpan.FromMilliseconds(120);
 
     private bool _isExplicitExit = false;
@@ -169,16 +156,10 @@ public partial class MainWindow : Window
 
     private bool _isChargingAlertActive = false;
     private bool _isNotificationAlertActive = false;
-    private bool _isIncomingCallActive = false;
-    private IslandNotification? _currentIncomingCall = null;
-    private readonly DispatcherTimer _incomingCallAlertTimer;
     private bool _isUnlockAlertActive = false;
     private bool _isSilentRingAlertActive = false;
     private bool _isDndAlertActive = false;
     private bool _isNightModeAlertActive = false;
-    private bool _isAlarmActive = false;
-    private bool IsAlarmActive => (_settingsService?.Current.EnableTimersAndAlarms ?? true) &&
-        (_isAlarmActive || (_alarmService?.IsSnoozed ?? false));
     private bool _isBluetoothAlertActive = false;
     private bool _isWifiConnected = false;
     private bool _isHotspotActive = false;
@@ -206,34 +187,33 @@ public partial class MainWindow : Window
     private bool IsFeedbackSurfaceActive => _isDragActive || _isDropFeedbackActive;
     private readonly FocusAssistWatcherService _focusAssistService;
     private readonly NightLightWatcherService _nightLightService;
-    private readonly AlarmService _alarmService;
     private readonly BluetoothWatcherService _bluetoothService;
     private readonly WifiActivityService _wifiService;
     private readonly PowerModeWatcherService _powerModeService;
-    private readonly PrivacyIndicatorService _privacyService;
-    private readonly WindowsClockWatcherService _windowsClockService;
-    private readonly VoiceRecordingService _voiceRecordingService;
-    private readonly ScreenRecordingService _screenRecordingService;
     private readonly WeatherService _weatherService;
-    private bool _isPrivacyIndicatorActive = false;
     private bool _lastMuteState = false;
     private bool _muteStateInitialized = false;
 
-    private bool IsVoiceRecordingActive => (_settingsService?.Current.EnableRecordingIndicators ?? true) && (_voiceRecordingService?.IsRecording ?? false);
-    private bool IsScreenRecordingActive => (_settingsService?.Current.EnableRecordingIndicators ?? true) && (_screenRecordingService?.IsRecording ?? false);
-    private bool IsRecordingActivityActive => IsVoiceRecordingActive || IsScreenRecordingActive;
+    private readonly CalendarWatcher _calendar = new();
+    private readonly NotchTimer _notchTimer = new();
+    private readonly DispatcherTimer _timerTick = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(100) };
+    private readonly DispatcherTimer _timerAlarm = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly DispatcherTimer _timerSetupCloseTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(700) };
+    private int _timerAlarmRepeats;
+    private bool _isTimerHovered;
+    private bool _isTimerSetupOpen;
+    private bool IsTimerEnabled => _settingsService?.Current.EnableTimer ?? true;
+    private bool ShowsTimer => IsTimerEnabled && (_isTimerSetupOpen || _notchTimer.IsActive);
+    private bool IsTimerUrgent => IsTimerEnabled && (_isTimerSetupOpen || _notchTimer.State == TimerState.Finished);
+    private readonly SpringSize _notchSize;
+    private readonly TranslateTransform _notchSlide = new();
+    private FrameworkElement? _shownCategoryView;
+    private bool _isEventHovered;
+    private bool HasUpcomingEvent =>
+        (_settingsService?.Current.EnableNotifications ?? true) && _calendar.Current != null;
     // Wi-Fi and hotspot are persistent background activities. The alert flag only
     // controls the initial glimpse animation; it must never erase the active state.
     private bool IsWifiActivityActive => (_settingsService?.Current.EnableWifi ?? true) && (_isWifiConnected || _isHotspotActive);
-
-    private bool IsAnyTimerActive =>
-        (_settingsService?.Current.EnableTimersAndAlarms ?? true) &&
-        (_focusService.IsRunning ||
-         _focusService.Remaining.TotalSeconds > 0 ||
-         _windowsClockService.HasActiveTimer);
-
-    private bool ShowRecordingDotWithMedia =>
-        IsMusicActive && IsRecordingActivityActive && !(_voiceRecordingService?.IsCallActive ?? false);
 
     // A song stays active in the dock while playing OR paused until the media app or browser tab is closed
     private bool IsMusicActive =>
@@ -255,67 +235,41 @@ public partial class MainWindow : Window
         {
             int count = 0;
             if (IsMusicActive) count++;
-            if (IsAnyTimerActive) count++;
-            if (IsVoiceRecordingActive) count++;
-            if (IsScreenRecordingActive) count++;
             return count;
         }
     }
 
     private bool HasActiveContent =>
-        IsAlarmActive ||
+        ShowsTimer ||
+        HasUpcomingEvent ||
         _isBluetoothAlertActive ||
         _isPowerModeAlertActive ||
         _isUnlockAlertActive ||
         _isSilentRingAlertActive ||
         _isDndAlertActive ||
         _isNightModeAlertActive ||
-        IsScreenRecordingActive ||
-        IsVoiceRecordingActive ||
-        IsAnyTimerActive ||
         IsMusicActive ||
         IsWifiActivityActive ||
         _isChargingAlertActive ||
-        _isNotificationAlertActive ||
-        _isIncomingCallActive ||
-        (_isPrivacyIndicatorActive && CanAutoShowDock);
+        _isNotificationAlertActive;
 
     private bool HasActiveAlert =>
+        IsTimerUrgent ||
         _isWifiAlertActive ||
         _isPowerModeAlertActive ||
         _isNotificationAlertActive ||
-        _isIncomingCallActive ||
         _isBluetoothAlertActive ||
-        IsAlarmActive ||
         _isUnlockAlertActive ||
         _isSilentRingAlertActive ||
         _isDndAlertActive ||
         _isNightModeAlertActive ||
-        _isChargingAlertActive ||
-        (_isPrivacyIndicatorActive && CanAutoShowDock);
-
-    private bool _isCameraActive = false;
-    private bool _isMicrophoneActive = false;
-
-    private double PrivacyIndicatorExtraWidth
-    {
-        get
-        {
-            if (!_isPrivacyIndicatorActive || (CompactVoiceRecordingView?.Visibility == Visibility.Visible &&
-                _voiceRecordingService?.IsCallActive == false)) return 0.0;
-            if (_isCameraActive && _isMicrophoneActive) return 30.0;
-            return 18.0;
-        }
-    }
+        _isChargingAlertActive;
 
     private double CurrentCompactHeight
     {
         get
         {
-            double height = _settingsService?.Current.CompactHeight ?? CompactHeight;
-            if (_isVoiceRecHovered && CompactVoiceRecordingView?.Visibility == Visibility.Visible)
-                return Math.Max(height, 60);
-            return IsAlarmActive && _isAlarmHovered ? Math.Max(height, 42.0) : height;
+            return _settingsService?.Current.CompactHeight ?? CompactHeight;
         }
     }
 
@@ -324,14 +278,10 @@ public partial class MainWindow : Window
         get
         {
             double baseWidth;
-            if (_isIncomingCallActive)
+            if (IsTimerUrgent)
             {
-                string caller = _currentIncomingCall?.Title ?? _currentIncomingCall?.AppName ?? "Call";
-                baseWidth = Math.Clamp(150.0 + (caller.Length * 8.0), 200.0, 280.0);
-            }
-            else if (IsAlarmActive)
-            {
-                baseWidth = _isAlarmHovered || _alarmService.IsSnoozed ? AlarmHoverWidth : CompactAlarmWidth;
+                // The timer view measures itself; AnimateIsland grows the notch to fit.
+                baseWidth = CompactDefaultWidth;
             }
             else if (_isUnlockAlertActive)
             {
@@ -383,29 +333,14 @@ public partial class MainWindow : Window
             {
                 baseWidth = CompactNotificationWidth;
             }
-            else if (IsAnyTimerActive)
+            else if (ShowsTimer || HasUpcomingEvent)
             {
-                baseWidth = (_isTimerHovered || IsDisplayedTimerPaused || _timerCommandPending) ? TimerHoverWidth : 185.0;
-            }
-            else if (IsScreenRecordingActive)
-            {
-                baseWidth = _screenRecordingService?.IsPaused == true ? 215.0 : 195.0;
-            }
-            else if (IsVoiceRecordingActive)
-            {
-                baseWidth = _isVoiceRecHovered ? 250.0 : 185.0;
+                // The event view measures itself; AnimateIsland grows the notch to fit.
+                baseWidth = CompactDefaultWidth;
             }
             else if (IsMusicActive)
             {
                 baseWidth = CompactMediaWidth;
-                if (ShowRecordingDotWithMedia && !_isPrivacyIndicatorActive)
-                {
-                    baseWidth += 18.0;
-                }
-            }
-            else if (_isPrivacyIndicatorActive && (_settingsService?.Current.EnablePrivacyDots ?? true))
-            {
-                baseWidth = CompactDefaultWidth + 10.0;
             }
             else
             {
@@ -415,7 +350,7 @@ public partial class MainWindow : Window
             // Keep the activity's space requirements, while applying the user's
             // compact-width adjustment to every activity as well as the idle notch.
             return Math.Max(120.0, baseWidth +
-                (_settingsService?.Current.CompactWidth ?? CompactDefaultWidth) - CompactDefaultWidth) + PrivacyIndicatorExtraWidth;
+                (_settingsService?.Current.CompactWidth ?? CompactDefaultWidth) - CompactDefaultWidth);
         }
     }
 
@@ -426,6 +361,8 @@ public partial class MainWindow : Window
         {
             InitializeComponent();
             App.Log("MainWindow InitializeComponent finished");
+            _notchSize = new SpringSize(IslandContainer);
+            IslandContainer.RenderTransform = _notchSlide;
 
             App.Log("Initializing ThemeService & SettingsService...");
             AutoStartService.Log = App.Log;
@@ -443,17 +380,12 @@ public partial class MainWindow : Window
             _mediaManager = new MediaManager(Dispatcher);
             _volumeManager = new VolumeManager();
             _powerService = new PowerManagerService();
-            _focusService = new FocusTimerService();
             _clipboardService = new ClipboardWatcherService();
             _notificationService = new NotificationWatcherService();
             _focusAssistService = new FocusAssistWatcherService();
             _nightLightService = new NightLightWatcherService();
-            _alarmService = new AlarmService();
             _bluetoothService = new BluetoothWatcherService();
             _wifiService = new WifiActivityService();
-            _windowsClockService = new WindowsClockWatcherService();
-            _voiceRecordingService = new VoiceRecordingService();
-            _screenRecordingService = new ScreenRecordingService();
 
             App.Log("Hooking service events...");
             _mediaManager.TrackChanged += OnTrackChanged;
@@ -461,27 +393,19 @@ public partial class MainWindow : Window
             _powerService.PowerStatusChanged += OnPowerStatusChanged;
             _powerService.ChargingConnected += OnChargingConnected;
             _powerService.BatteryAlert += OnBatteryAlert;
-            _focusService.Tick += OnFocusTimerTick;
             _clipboardService.ClipboardTextChanged += OnClipboardTextChanged;
             _notificationService.NotificationReceived += OnNotificationReceived;
             _notificationService.NotificationsChanged += OnNotificationsChanged;
             _focusAssistService.FocusAssistChanged += OnFocusAssistChanged;
             _nightLightService.NightModeChanged += OnNightModeChanged;
-            _alarmService.AlarmStateChanged += OnAlarmStateChanged;
-            _alarmService.SnoozeStarted += OnAlarmSnoozeStarted;
-            _alarmService.SnoozeTick += OnAlarmSnoozeTick;
             _bluetoothService.DeviceConnected += OnBluetoothDeviceConnected;
             _bluetoothService.DeviceDisconnected += OnBluetoothDeviceDisconnected;
             _wifiService.StateChanged += OnWifiActivityStateChanged;
             _powerModeService = new PowerModeWatcherService();
             _powerModeService.PowerModeChanged += OnPowerModeChanged;
-            _privacyService = new PrivacyIndicatorService();
-            _privacyService.PrivacyStateChanged += OnPrivacyStateChanged;
-            _windowsClockService.TimerStateChanged += OnWindowsClockTimerChanged;
-            _voiceRecordingService.RecordingStateChanged += OnVoiceRecordingStateChanged;
-            _voiceRecordingService.RecordingStateChanged += info => _privacyService.SetWasapiMicState(info.IsRecording);
-            _voiceRecordingService.AnyCaptureStreamChanged += isActive => _privacyService.SetWasapiMicState(isActive);
-            _screenRecordingService.RecordingStateChanged += OnScreenRecordingStateChanged;
+            _calendar.Changed += () => Dispatcher.BeginInvoke(OnCalendarChanged);
+            CompactCalendarView.Opened += OpenUpcomingEvent;
+            InitializeTimer();
             _weatherService = new WeatherService();
             _weatherService.WeatherUpdated += OnWeatherUpdated;
 
@@ -494,10 +418,7 @@ public partial class MainWindow : Window
                     _nightLightService.Start();
                     _bluetoothService.Start();
                     _powerModeService.Start();
-                    _privacyService.Start();
-                    _windowsClockService.Start();
-                    _voiceRecordingService.Start();
-                    _screenRecordingService.Start();
+                    _calendar.Start();
                     SetupBluetoothTestTriggerWatcher();
                     App.Log("All background services started asynchronously in parallel.");
                 }
@@ -549,11 +470,7 @@ public partial class MainWindow : Window
                 // If currently showing notification category, switch active category to whatever background task is live
                 if (_activeCategory == IslandCategory.AppNotification)
                 {
-                    if (IsScreenRecordingActive) _activeCategory = IslandCategory.ScreenRecording;
-                    else if (IsVoiceRecordingActive) _activeCategory = IslandCategory.VoiceRecording;
-                    else if (IsAnyTimerActive) _activeCategory = IslandCategory.FocusTimer;
-                    else if (IsMusicActive) _activeCategory = IslandCategory.MediaPlayback;
-                    else _activeCategory = IslandCategory.MediaPlayback;
+                    _activeCategory = IslandCategory.MediaPlayback;
                 }
 
                 if (_isExpanded)
@@ -564,16 +481,6 @@ public partial class MainWindow : Window
                 {
                     UpdateCompactViewVisibility();
                 }
-            };
-
-            _incomingCallAlertTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(30.0) // Standard ringing timeout before auto-dismiss
-            };
-            _incomingCallAlertTimer.Tick += (s, e) =>
-            {
-                _incomingCallAlertTimer.Stop();
-                DismissIncomingCall(userAction: false);
             };
 
             _autoCollapseTimer = new DispatcherTimer(DispatcherPriority.Input)
@@ -589,14 +496,16 @@ public partial class MainWindow : Window
                 }
             };
 
-            _timerHoverExitTimer = new DispatcherTimer(DispatcherPriority.Input)
+            _eventHoverExitTimer = new DispatcherTimer(DispatcherPriority.Input)
             {
-                Interval = TimeSpan.FromMilliseconds(130)
+                Interval = TimeSpan.FromMilliseconds(140)
             };
-            _timerHoverExitTimer.Tick += (_, _) =>
+            _eventHoverExitTimer.Tick += (_, _) =>
             {
-                _timerHoverExitTimer.Stop();
-                if (!IsPointerOverDock || !CompactLiveTimerView.IsVisible) SetTimerHover(false);
+                _eventHoverExitTimer.Stop();
+                if (IsPointerOverDock) return;
+                SetEventHover(false);
+                SetTimerHover(false);
             };
 
             _chargingAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
@@ -1062,18 +971,12 @@ public partial class MainWindow : Window
         IslandContainer.Opacity = 0.0;
         IslandContainer.Visibility = Visibility.Collapsed;
 
-        DetachedBubbleContainer.BeginAnimation(OpacityProperty, null);
-        DetachedBubbleContainer.Opacity = 0.0;
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
 
-        DetachedLeftContainer.BeginAnimation(OpacityProperty, null);
-        DetachedLeftContainer.Opacity = 0.0;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
     }
 
     private void HideDockSmooth()
     {
-        if (!IsWindowMaximizedOrFullScreen) return;
+        if (!IsWindowMaximizedOrFullScreen || _notchTimer.State == TimerState.Finished) return;
 
         if (_isExpanded)
         {
@@ -1091,13 +994,7 @@ public partial class MainWindow : Window
         if (_isDockHiding) return;
         _isDockHiding = true;
 
-        DetachedBubbleContainer.BeginAnimation(OpacityProperty, null);
-        DetachedBubbleContainer.Opacity = 0.0;
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
 
-        DetachedLeftContainer.BeginAnimation(OpacityProperty, null);
-        DetachedLeftContainer.Opacity = 0.0;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
 
         double startOpacity = IslandContainer.Opacity;
         var fadeOut = new DoubleAnimation(startOpacity, 0.0, TimeSpan.FromMilliseconds(120))
@@ -1113,6 +1010,7 @@ public partial class MainWindow : Window
             IslandContainer.Visibility = Visibility.Collapsed;
         };
         IslandContainer.BeginAnimation(OpacityProperty, fadeOut);
+        SlideNotch(-10, 120);
     }
 
     private void ShowDockSmooth()
@@ -1136,6 +1034,18 @@ public partial class MainWindow : Window
         IslandContainer.Opacity = startOpacity;
         IslandContainer.Visibility = Visibility.Visible;
         WindowHelper.EnsureTopMost(this);
+
+        if (startOpacity == 0.0)
+        {
+            _notchSlide.BeginAnimation(TranslateTransform.YProperty, null);
+            _notchSlide.Y = 0;
+            _notchSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-10, 0, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.Stop
+            });
+        }
+        else SlideNotch(0, 160);
 
         var anim = new DoubleAnimation(startOpacity, 1.0, DockContentFadeDuration)
         {
@@ -1166,17 +1076,13 @@ public partial class MainWindow : Window
         }
         if (!settings.AutoExpandOnHover)
         {
-            _isTimerHovered = _isVoiceRecHovered = _isAlarmHovered = false;
-            CompactScreenRecordingView_MouseLeave(this, null!);
-            UpdateTimerHoverPresentation();
-            UpdateVoiceRecordingHoverPresentation();
-            UpdateAlarmHoverPresentation();
+            SetEventHover(false);
             if (_expandedByHover) CollapseDock();
         }
         _isNotchMode = settings.IsNotchAttachedMode;
         IslandNotch.IsNotchMode = _isNotchMode;
         IslandShadow.IsNotchMode = _isNotchMode;
-        Top = _isNotchMode ? 0 : 8;
+        GlideWindowTo(_isNotchMode ? 0 : 8);
 
         double cornerRadius = Math.Clamp(settings.CornerRadius, 8.0, 24.0);
         IslandNotch.CornerRadius = cornerRadius;
@@ -1184,7 +1090,7 @@ public partial class MainWindow : Window
         IslandShadow.Visibility = settings.ShowShadow ? Visibility.Visible : Visibility.Collapsed;
         IslandContainer.AllowDrop = settings.EnableDragDropClipboard;
         foreach (WifiNetworkGlyph glyph in new[]
-                 { MediaWifiStatusGlyph, TimerWifiStatusGlyph, VoiceWifiStatusGlyph, ScreenRecordingWifiStatusGlyph, ClockWifiStatusGlyph })
+                 { MediaWifiStatusGlyph, ClockWifiStatusGlyph })
             glyph.Visibility = IsWifiActivityActive ? Visibility.Visible : Visibility.Collapsed;
 
         if (_lastAppliedStartup != settings.LaunchOnStartup)
@@ -1228,9 +1134,6 @@ public partial class MainWindow : Window
             }
         }
 
-        UpdatePrivacyIndicatorsUI(settings.EnablePrivacyDots && _privacyService.IsCameraInUse,
-            settings.EnablePrivacyDots && _privacyService.IsMicrophoneInUse);
-
         // Turning off a module also clears any transient UI it already owns.
         if (!settings.EnableBatteryAndPower)
         {
@@ -1262,12 +1165,6 @@ public partial class MainWindow : Window
             _isNotificationAlertActive = false;
             _currentNotification = null;
             _notificationAlertTimer.Stop();
-            if (_isIncomingCallActive) DismissIncomingCall(userAction: false);
-        }
-        if (!settings.EnableTimersAndAlarms)
-        {
-            _isAlarmActive = false;
-            StopAlarmWiggleAnimation();
         }
         if (!settings.EnableMediaAndLyrics)
         {
@@ -1275,17 +1172,15 @@ public partial class MainWindow : Window
             _lyricsService.LoadTrack(string.Empty, string.Empty, TimeSpan.Zero, false, false);
             ExpandedLyricsButton.Visibility = Visibility.Collapsed;
         }
-        if (!settings.EnableRecordingIndicators)
-        {
-            _voicePresentation = null;
-            VoiceWaveform.Reset();
-            StopRecordingWaveformAnimation();
-            StopScreenRecPulseDot();
-        }
         if (!settings.EnableWifi)
         {
             _isWifiAlertActive = false;
             _wifiAlertTimer.Stop();
+        }
+        if (!settings.EnableTimer)
+        {
+            _isTimerSetupOpen = false;
+            _notchTimer.Cancel();
         }
         if (!settings.EnableDragDropClipboard)
         {
@@ -1293,9 +1188,7 @@ public partial class MainWindow : Window
             if (IsFeedbackSurfaceActive) ResetDragDropState();
         }
 
-        if (_isExpanded && (!IsCategoryEnabled(_activeCategory, settings) ||
-            (_activeCategory == IslandCategory.MultiOperations &&
-             !IsMusicActive && !IsAnyTimerActive && !IsVoiceRecordingActive && !IsScreenRecordingActive)))
+        if (_isExpanded && !IsCategoryEnabled(_activeCategory, settings))
         {
             CollapseDock();
         }
@@ -1318,33 +1211,7 @@ public partial class MainWindow : Window
             OnForegroundAppStateChanged(_appStateTracker.CurrentState);
         if (previousSettings?.EnableMediaAndLyrics == false && settings.EnableMediaAndLyrics)
             OnTrackChanged(_mediaManager.CurrentTrack);
-        if (previousSettings?.EnableTimersAndAlarms == false && settings.EnableTimersAndAlarms)
-        {
-            OnWindowsClockTimerChanged(_windowsClockService.ActiveTimer);
-            OnFocusTimerTick();
-            SyncClockAlarm();
-            if (_alarmService.IsRinging && !_isAlarmActive) OnAlarmStateChanged(true, _alarmService.CurrentTitle);
-        }
-        if (previousSettings?.EnableRecordingIndicators == false && settings.EnableRecordingIndicators)
-        {
-            OnVoiceRecordingStateChanged(new VoiceRecordingInfo
-            {
-                IsRecording = _voiceRecordingService.IsRecording, IsPaused = _voiceRecordingService.IsPaused,
-                IsCall = _voiceRecordingService.IsCallActive, Duration = _voiceRecordingService.CurrentDuration,
-                AppName = _voiceRecordingService.ActiveAppName
-            });
-            OnScreenRecordingStateChanged(new ScreenRecordingInfo
-            {
-                IsRecording = _screenRecordingService.IsRecording, IsPaused = _screenRecordingService.IsPaused,
-                Duration = _screenRecordingService.CurrentDuration, AppName = _screenRecordingService.ActiveAppName
-            });
-        }
         UpdateCompactViewVisibility();
-        if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-        {
-            UpdateMultiOperationsUI();
-            AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-        }
         if (!_isExpanded)
         {
             AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
@@ -1354,10 +1221,7 @@ public partial class MainWindow : Window
     private static bool IsCategoryEnabled(IslandCategory category, IslandSettings settings) => category switch
     {
         IslandCategory.MediaPlayback or IslandCategory.LiveLyrics => settings.EnableMediaAndLyrics,
-        IslandCategory.AppNotification or IslandCategory.IncomingCall => settings.EnableNotifications,
-        IslandCategory.MultiOperations => settings.EnableMediaAndLyrics || settings.EnableTimersAndAlarms || settings.EnableRecordingIndicators,
-        IslandCategory.FocusTimer or IslandCategory.TimerQuickSet => settings.EnableTimersAndAlarms,
-        IslandCategory.VoiceRecording or IslandCategory.ScreenRecording => settings.EnableRecordingIndicators,
+        IslandCategory.AppNotification => settings.EnableNotifications,
         IslandCategory.DeviceBattery or IslandCategory.ChargingAnimation => settings.EnableBatteryAndPower,
         IslandCategory.BluetoothDevice => settings.EnableBluetooth,
         IslandCategory.LiveClipboard => settings.EnableDragDropClipboard,
@@ -1472,6 +1336,25 @@ public partial class MainWindow : Window
         ExpandedDefaultOrb.Fill = accent;
     }
 
+    private void GlideWindowTo(double top)
+    {
+        double from = Top;
+        BeginAnimation(TopProperty, null);
+        Top = top;
+        if (!IsLoaded || double.IsNaN(from) || from == top) return;
+        BeginAnimation(TopProperty, new DoubleAnimation(from, top, TimeSpan.FromMilliseconds(280))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        });
+    }
+
+    private void SlideNotch(double to, int milliseconds) =>
+        _notchSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(to, TimeSpan.FromMilliseconds(milliseconds))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+
     private void PositionWindow()
     {
         double screenWidth = SystemParameters.PrimaryScreenWidth;
@@ -1498,18 +1381,10 @@ public partial class MainWindow : Window
         UpdateNightModePillVisibility();
         UpdateCompactViewVisibility();
         _wifiService.Start();
-        IslandContainer.Width = CurrentCompactWidth;
-        IslandContainer.Height = CurrentCompactHeight;
+        _notchSize.JumpTo(CurrentCompactWidth, CurrentCompactHeight);
         ApplyUserSettings(_settingsService.Current, syncWeather: true);
         _volumeManager.PollVolumeState(forceNotify: true);
 
-        // Simple recording indicator: blink once per second without scaling or glow.
-        var pulse = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(500))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-        ScreenRecPulseDot.BeginAnimation(OpacityProperty, pulse);
         OnTrackChanged(_mediaManager.CurrentTrack);
         _ = _notificationService.StartAsync();
 
@@ -1600,30 +1475,6 @@ public partial class MainWindow : Window
                 }
             }
 
-            if (DetachedBubbleContainer.Visibility == Visibility.Visible && DetachedBubbleContainer.Opacity > 0.1)
-            {
-                Point bubblePoint = DetachedBubbleContainer.TranslatePoint(new Point(0, 0), this);
-                Rect bubbleRect = new Rect(bubblePoint.X, bubblePoint.Y, DetachedBubbleContainer.ActualWidth, DetachedBubbleContainer.ActualHeight);
-
-                if (bubbleRect.Contains(windowPoint))
-                {
-                    handled = true;
-                    return (IntPtr)WindowHelper.HTCLIENT;
-                }
-            }
-
-            if (DetachedLeftContainer.Visibility == Visibility.Visible && DetachedLeftContainer.Opacity > 0.1)
-            {
-                Point leftBubblePoint = DetachedLeftContainer.TranslatePoint(new Point(0, 0), this);
-                Rect leftBubbleRect = new Rect(leftBubblePoint.X, leftBubblePoint.Y, DetachedLeftContainer.ActualWidth, DetachedLeftContainer.ActualHeight);
-
-                if (leftBubbleRect.Contains(windowPoint))
-                {
-                    handled = true;
-                    return (IntPtr)WindowHelper.HTCLIENT;
-                }
-            }
-
             if (TopEdgeHotspot.Visibility == Visibility.Visible)
             {
                 Point hotspotPoint = TopEdgeHotspot.TranslatePoint(new Point(0, 0), this);
@@ -1653,28 +1504,22 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!_isExpanded && CompactVoiceRecordingView.Visibility == Visibility.Visible && !_voiceRecordingService.IsCallActive)
+        _eventHoverExitTimer.Stop();
+        _timerSetupCloseTimer.Stop();
+        if (!_isExpanded && CompactTimerView.Visibility == Visibility.Visible)
         {
             IslandContainer.Cursor = Cursors.Hand;
-            if (_settingsService.Current.AutoExpandOnHover && !_isVoiceRecHovered)
-            {
-                _isVoiceRecHovered = true;
-                UpdateVoiceRecordingHoverPresentation();
-            }
+            if (_settingsService.Current.AutoExpandOnHover) SetTimerHover(true);
             return;
         }
-        if (CompactAlarmView.Visibility == Visibility.Visible)
+        if (!_isExpanded && CompactCalendarView.Visibility == Visibility.Visible)
         {
             IslandContainer.Cursor = Cursors.Hand;
+            if (_settingsService.Current.AutoExpandOnHover) SetEventHover(true);
             return;
         }
 
-        int activeOps = 0;
-        if (IsMusicActive) activeOps++;
-        if (IsAnyTimerActive) activeOps++;
-        if (IsVoiceRecordingActive || IsScreenRecordingActive) activeOps++;
-
-        IslandContainer.Cursor = (activeOps > 0 || _isBluetoothAlertActive || HasActiveAlert) ? Cursors.Hand : Cursors.Arrow;
+        IslandContainer.Cursor = (IsMusicActive || _isBluetoothAlertActive || HasActiveAlert) ? Cursors.Hand : Cursors.Arrow;
 
         if (!_settingsService.Current.AutoExpandOnHover)
         {
@@ -1690,13 +1535,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            if (activeOps > 1)
-            {
-                ExpandDock(IslandCategory.MultiOperations, fromHover: true);
-                return;
-            }
-
-            if ((activeOps == 1 && !IsAnyTimerActive && !IsVoiceRecordingActive) || _isIncomingCallActive || _isNotificationAlertActive || _isChargingAlertActive ||
+            if (IsMusicActive || _isNotificationAlertActive || _isChargingAlertActive ||
                 (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard))
             {
                 ExpandDock(fromHover: true);
@@ -1704,23 +1543,18 @@ public partial class MainWindow : Window
         }
     }
 
-    private bool IsPointerOverDock => IslandContainer.IsMouseOver ||
-        DetachedLeftContainer.IsMouseOver || DetachedBubbleContainer.IsMouseOver;
+    private bool IsPointerOverDock => IslandContainer.IsMouseOver;
 
     private bool CanAutoCollapse => _isExpanded && !_isPinned && !_isDraggingSlider &&
         !IsFeedbackSurfaceActive && _activeCategory != IslandCategory.LiveLyrics &&
         !(_activeCategory == IslandCategory.AppNotification && _isNotificationAlertActive) &&
-        !(_activeCategory == IslandCategory.IncomingCall && _isIncomingCallActive) &&
+
         (_activeCategory != IslandCategory.IdleClockWeather || IdleWeatherSettingsPanel.Visibility != Visibility.Visible);
 
     private void OnIslandMouseLeave(object sender, MouseEventArgs e)
     {
-        if (_isVoiceRecHovered)
-        {
-            _isVoiceRecHovered = false;
-            UpdateVoiceRecordingHoverPresentation();
-        }
-        ScheduleTimerHoverExit();
+        if ((_isEventHovered || _isTimerHovered) && !_eventHoverExitTimer.IsEnabled) _eventHoverExitTimer.Start();
+        if (_isTimerSetupOpen) _timerSetupCloseTimer.Start();
         ScheduleHoverCollapse();
     }
 
@@ -1752,10 +1586,10 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.ChangedButton == MouseButton.Right && Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+        if (e.ChangedButton == MouseButton.Right && Keyboard.Modifiers == ModifierKeys.None && IsTimerEnabled)
         {
             e.Handled = true;
-            _privacyService.CycleSimulation();
+            ToggleTimerSetup();
             return;
         }
 
@@ -1778,23 +1612,16 @@ public partial class MainWindow : Window
         {
             if (!_isExpanded)
             {
-                if (CompactAlarmView.Visibility == Visibility.Visible)
+                if (CompactTimerView.Visibility == Visibility.Visible)
                 {
-                    _isAlarmHovered = !_isAlarmHovered;
-                    UpdateAlarmHoverPresentation();
+                    // The setup and finished cards are answered with their buttons.
+                    if (!IsTimerUrgent) SetTimerHover(!_isTimerHovered);
                     return;
                 }
-
-                if (CompactLiveTimerView.Visibility == Visibility.Visible)
+                if (CompactCalendarView.Visibility == Visibility.Visible)
                 {
-                    SetTimerHover(!_isTimerHovered);
-                    return;
-                }
-
-                if (CompactVoiceRecordingView.Visibility == Visibility.Visible && !_voiceRecordingService.IsCallActive)
-                {
-                    _isVoiceRecHovered = !_isVoiceRecHovered;
-                    UpdateVoiceRecordingHoverPresentation();
+                    // The expanded card handles its own click; this toggles it from the compact form.
+                    SetEventHover(!_isEventHovered);
                     return;
                 }
                 ExpandDock();
@@ -1814,20 +1641,14 @@ public partial class MainWindow : Window
         if (IsFeedbackSurfaceActive) return;
         if (!CanAutoShowDock) return;
         if (_isExpanded) return;
-
-        int activeOps = 0;
-        if (IsMusicActive) activeOps++;
-        if (IsAnyTimerActive) activeOps++;
-        if (IsVoiceRecordingActive || IsScreenRecordingActive) activeOps++;
+        // A finished timer keeps the notch until it is answered.
+        if (_notchTimer.State == TimerState.Finished && IsTimerEnabled) return;
+        _isTimerSetupOpen = false;
 
         if (preferredCategory.HasValue)
         {
             if (!IsCategoryEnabled(preferredCategory.Value, _settingsService.Current)) return;
             _activeCategory = preferredCategory.Value;
-        }
-        else if (_isIncomingCallActive)
-        {
-            _activeCategory = IslandCategory.IncomingCall;
         }
         else if (_isBluetoothAlertActive)
         {
@@ -1841,22 +1662,6 @@ public partial class MainWindow : Window
         {
             _activeCategory = IslandCategory.DeviceBattery;
         }
-        else if (activeOps > 1)
-        {
-            _activeCategory = IslandCategory.MultiOperations;
-        }
-        else if (IsVoiceRecordingActive)
-        {
-            _activeCategory = IslandCategory.VoiceRecording;
-        }
-        else if (IsScreenRecordingActive)
-        {
-            _activeCategory = IslandCategory.VoiceRecording;
-        }
-        else if (IsAnyTimerActive)
-        {
-            _activeCategory = IslandCategory.FocusTimer;
-        }
         else if (IsMusicActive)
         {
             _activeCategory = IslandCategory.MediaPlayback;
@@ -1869,21 +1674,17 @@ public partial class MainWindow : Window
         {
             if (!_settingsService.Current.EnableWeatherAndClock)
             {
+                // With no clock card to open, a click on the empty notch offers the timer.
+                if (!fromHover && IsTimerEnabled && !_notchTimer.IsActive) ToggleTimerSetup();
                 return;
             }
             _activeCategory = IslandCategory.IdleClockWeather;
         }
 
-        if (_activeCategory == IslandCategory.VoiceRecording && IsVoiceRecordingActive && !_voiceRecordingService.IsCallActive)
-        {
-            _isVoiceRecHovered = true;
-            UpdateVoiceRecordingHoverPresentation();
-            return;
-        }
         _isExpanded = true;
+        SetEventHover(false, animate: false);
+        _isTimerHovered = false;
         _expandedByHover = fromHover;
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
 
         CompactView.BeginAnimation(OpacityProperty, null);
         CompactView.Opacity = 0.0;
@@ -1891,8 +1692,7 @@ public partial class MainWindow : Window
 
         ExpandedContainer.Visibility = Visibility.Visible;
         ShowActiveCategoryView();
-        var fadeIn = new DoubleAnimation(0.0, 1.0, DockContentFadeDuration);
-        ExpandedContainer.BeginAnimation(OpacityProperty, fadeIn);
+        Motion.Reveal(ExpandedContainer, 0.94);
     }
 
     private void CollapseDock()
@@ -1934,8 +1734,7 @@ public partial class MainWindow : Window
 
         CompactView.Visibility = Visibility.Visible;
         UpdateCompactViewVisibility();
-        var fadeIn = new DoubleAnimation(0.0, 1.0, DockContentFadeDuration);
-        CompactView.BeginAnimation(OpacityProperty, fadeIn);
+        Motion.Reveal(CompactView);
     }
 
     private void AnimateIsland(double targetWidth, double targetHeight)
@@ -1963,7 +1762,7 @@ public partial class MainWindow : Window
                 targetWidth = Math.Max(targetWidth, Math.Min(MaximumPopupWidth,
                     Math.Ceiling(content.DesiredSize.Width) + CompactView.Margin.Left + CompactView.Margin.Right + 8));
                 targetHeight = Math.Max(targetHeight, Math.Ceiling(content.DesiredSize.Height) + 10);
-                if (content == CompactLiveTimerView) targetHeight = Math.Max(targetHeight, 38);
+
             }
             CompactView.Height = targetHeight;
         }
@@ -1976,68 +1775,11 @@ public partial class MainWindow : Window
             PositionWindow();
         }
 
-        if (_isExpanded && _activeCategory is IslandCategory.AppNotification or IslandCategory.IncomingCall &&
-            ((double)IslandContainer.GetAnimationBaseValue(WidthProperty) != targetWidth ||
-             (double)IslandContainer.GetAnimationBaseValue(HeightProperty) != targetHeight))
+        if (_isExpanded && _activeCategory is IslandCategory.AppNotification &&
+            (_notchSize.TargetWidth != targetWidth || _notchSize.TargetHeight != targetHeight))
             App.Log($"Popup sizing: {_activeCategory} {targetWidth:0}x{targetHeight:0}");
 
-        bool compactTimer = !_isExpanded && (CompactLiveTimerView.Visibility == Visibility.Visible ||
-            CompactVoiceRecordingView.Visibility == Visibility.Visible);
-        AnimateIslandDimension(WidthProperty, targetWidth, compactTimer);
-        AnimateIslandDimension(HeightProperty, targetHeight, compactTimer);
-
-        UpdateSplitBubbleAnimation(targetWidth);
-    }
-
-    private void AnimateIslandDimension(DependencyProperty property, double target, bool compactTimer = false)
-    {
-        // Activity updates can send the same target while the resize is running.
-        if ((double)IslandContainer.GetAnimationBaseValue(property) == target) return;
-
-        double current = (double)IslandContainer.GetValue(property);
-        IEasingFunction ease = compactTimer ? new CubicEase { EasingMode = EasingMode.EaseOut } : target > current
-            ? new BackEase { Amplitude = 0.12, EasingMode = EasingMode.EaseOut }
-            : new QuarticEase { EasingMode = EasingMode.EaseOut };
-        var animation = new DoubleAnimation(current, target, compactTimer ? TimeSpan.FromMilliseconds(180) : DockResizeDuration)
-        {
-            EasingFunction = ease,
-            FillBehavior = FillBehavior.Stop
-        };
-        Timeline.SetDesiredFrameRate(animation, 120);
-        // These dimensions are local XAML values, not bindings. SetCurrentValue
-        // only coerces an animated value and can fall back to the original 160x36
-        // when the animation advances. Commit the real base value first.
-        IslandContainer.SetValue(property, target);
-        IslandContainer.BeginAnimation(property, animation, HandoffBehavior.SnapshotAndReplace);
-    }
-
-    private void UpdateSplitBubbleAnimation(double mainIslandTargetWidth)
-    {
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
-    }
-
-    private void UpdateDetachedLeftContent()
-    {
-        if (IsVoiceRecordingActive)
-        {
-            bool isCall = _voiceRecordingService?.IsCallActive ?? false;
-            DetachedLeftMicIcon.Visibility = isCall ? Visibility.Collapsed : Visibility.Visible;
-            DetachedLeftCallIcon.Visibility = isCall ? Visibility.Visible : Visibility.Collapsed;
-            DetachedLeftTimerIcon.Visibility = Visibility.Collapsed;
-
-            DetachedLeftTimerText.Foreground = isCall ? CallGreenBrush : RecRedBrush;
-            DetachedLeftTimerText.Text = isCall ? "call" : "rec";
-        }
-        else if (IsAnyTimerActive)
-        {
-            DetachedLeftMicIcon.Visibility = Visibility.Collapsed;
-            DetachedLeftCallIcon.Visibility = Visibility.Collapsed;
-            DetachedLeftTimerIcon.Visibility = Visibility.Visible;
-
-            DetachedLeftTimerText.Foreground = Brushes.White;
-            DetachedLeftTimerText.Text = DetachedTimerCountdownText.Text;
-        }
+        _notchSize.MoveTo(targetWidth, targetHeight);
     }
 
     public void SwitchCategory(IslandCategory cat)
@@ -2050,34 +1792,28 @@ public partial class MainWindow : Window
     private void ShowActiveCategoryView()
     {
         if (IsFeedbackSurfaceActive) return;
+        var previousView = _isExpanded ? _shownCategoryView : null;
         ViewMediaPlayback.Visibility = _activeCategory == IslandCategory.MediaPlayback ? Visibility.Visible : Visibility.Collapsed;
         ViewDeviceBattery.Visibility = _activeCategory == IslandCategory.DeviceBattery ? Visibility.Visible : Visibility.Collapsed;
         ViewAppNotification.Visibility = _activeCategory == IslandCategory.AppNotification ? Visibility.Visible : Visibility.Collapsed;
-        ViewFocusTimer.Visibility = _activeCategory == IslandCategory.FocusTimer ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveActivities.Visibility = _activeCategory == IslandCategory.LiveActivities ? Visibility.Visible : Visibility.Collapsed;
         ViewHardwareLevels.Visibility = _activeCategory == IslandCategory.HardwareVolumeBrightness ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveClipboard.Visibility = _activeCategory == IslandCategory.LiveClipboard ? Visibility.Visible : Visibility.Collapsed;
         ViewWindowSnapping.Visibility = _activeCategory == IslandCategory.WindowSnapping ? Visibility.Visible : Visibility.Collapsed;
-        ViewTimerQuickSet.Visibility = _activeCategory == IslandCategory.TimerQuickSet ? Visibility.Visible : Visibility.Collapsed;
-        ViewVoiceRecording.Visibility = _activeCategory == IslandCategory.VoiceRecording ? Visibility.Visible : Visibility.Collapsed;
         ViewBluetoothDevice.Visibility = _activeCategory == IslandCategory.BluetoothDevice ? Visibility.Visible : Visibility.Collapsed;
-        ViewIncomingCall.Visibility = _activeCategory == IslandCategory.IncomingCall ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveLyrics.Visibility = _activeCategory == IslandCategory.LiveLyrics ? Visibility.Visible : Visibility.Collapsed;
         ViewIdleClockWeather.Visibility = _activeCategory == IslandCategory.IdleClockWeather ? Visibility.Visible : Visibility.Collapsed;
-        ViewMultiOperations.Visibility = _activeCategory == IslandCategory.MultiOperations ? Visibility.Visible : Visibility.Collapsed;
         if (_activeCategory == IslandCategory.IdleClockWeather)
         {
             UpdateIdleClockAndWeatherUI();
         }
-        else if (_activeCategory == IslandCategory.MultiOperations)
-        {
-            UpdateMultiOperationsUI();
-        }
 
         if (_isExpanded)
         {
-            DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-            DetachedLeftContainer.Visibility = Visibility.Collapsed;
+            _shownCategoryView = GetActiveExpandedView();
+            // Switching cards inside an open notch cross-fades; opening is animated by ExpandDock.
+            if (previousView != null && _shownCategoryView != previousView && _shownCategoryView != null)
+                Motion.Reveal(_shownCategoryView, 0.94);
             ResizeExpandedDock();
         }
         else
@@ -2093,20 +1829,15 @@ public partial class MainWindow : Window
     private FrameworkElement? GetActiveExpandedView() => _activeCategory switch
     {
         IslandCategory.AppNotification => ViewAppNotification,
-        IslandCategory.IncomingCall => ViewIncomingCall,
         IslandCategory.MediaPlayback => ViewMediaPlayback,
         IslandCategory.DeviceBattery or IslandCategory.ChargingAnimation => ViewDeviceBattery,
-        IslandCategory.FocusTimer => ViewFocusTimer,
         IslandCategory.LiveActivities => ViewLiveActivities,
         IslandCategory.HardwareVolumeBrightness => ViewHardwareLevels,
         IslandCategory.LiveClipboard => ViewLiveClipboard,
         IslandCategory.WindowSnapping => ViewWindowSnapping,
-        IslandCategory.TimerQuickSet => ViewTimerQuickSet,
-        IslandCategory.VoiceRecording or IslandCategory.ScreenRecording => ViewVoiceRecording,
         IslandCategory.BluetoothDevice => ViewBluetoothDevice,
         IslandCategory.LiveLyrics => ViewLiveLyrics,
         IslandCategory.IdleClockWeather => ViewIdleClockWeather,
-        IslandCategory.MultiOperations => ViewMultiOperations,
         _ => null
     };
 
@@ -2116,11 +1847,9 @@ public partial class MainWindow : Window
         var preferred = _activeCategory switch
         {
             IslandCategory.AppNotification => new Size(320, 76),
-            IslandCategory.IncomingCall => new Size(440, 82),
             IslandCategory.BluetoothDevice => new Size(ExpandedBluetoothWidth, ExpandedBluetoothHeight),
             IslandCategory.LiveLyrics => new Size(ExpandedLyricsWidth, ExpandedLyricsHeight),
             IslandCategory.IdleClockWeather => new Size(380, 86),
-            IslandCategory.MultiOperations => new Size(ExpandedWidth, GetMultiOperationsHeight()),
             _ => new Size(ExpandedWidth, ExpandedHeight)
         };
         AnimateIsland(preferred.Width, preferred.Height);
@@ -2144,148 +1873,6 @@ public partial class MainWindow : Window
         return new Size(width, height);
     }
 
-    private double GetMultiOperationsHeight()
-    {
-        int count = 0;
-        if (IsMusicActive) count++;
-        if (IsAnyTimerActive) count++;
-        if (IsVoiceRecordingActive || IsScreenRecordingActive) count++;
-        if (count >= 3) return 192.0;
-        if (count == 2) return 140.0;
-        return ExpandedHeight;
-    }
-
-    private void UpdateMultiOperationsUI()
-    {
-        if (ViewMultiOperations == null) return;
-
-        // 1. Media Row
-        if (IsMusicActive && _mediaManager?.CurrentTrack != null)
-        {
-            MultiOpMediaRow.Visibility = Visibility.Visible;
-            MultiOpMediaTitle.Text = string.IsNullOrWhiteSpace(_mediaManager.CurrentTrack.Title) ? "Music" : _mediaManager.CurrentTrack.Title;
-            MultiOpMediaArtist.Text = string.IsNullOrWhiteSpace(_mediaManager.CurrentTrack.Artist) ? "Media Player" : _mediaManager.CurrentTrack.Artist;
-            MultiOpPlayGlyph.Visibility = IsMusicPlaying ? Visibility.Collapsed : Visibility.Visible;
-            MultiOpPauseGlyph.Visibility = IsMusicPlaying ? Visibility.Visible : Visibility.Collapsed;
-            if (_mediaManager.CurrentTrack.Thumbnail != null)
-            {
-                MultiOpAlbumImage.Source = _mediaManager.CurrentTrack.Thumbnail;
-                MultiOpAlbumImage.Visibility = Visibility.Visible;
-                MultiOpAlbumSymbol.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                MultiOpAlbumImage.Source = null;
-                MultiOpAlbumImage.Visibility = Visibility.Collapsed;
-                MultiOpAlbumSymbol.Visibility = Visibility.Visible;
-            }
-        }
-        else
-        {
-            MultiOpMediaRow.Visibility = Visibility.Collapsed;
-        }
-
-        // 2. Timer Row
-        if (IsAnyTimerActive)
-        {
-            MultiOpTimerRow.Visibility = Visibility.Visible;
-            var clockTimer = _windowsClockService.ActiveTimer;
-            if (_windowsClockService.HasActiveTimer && clockTimer != null)
-            {
-                MultiOpTimerTitle.Text = string.IsNullOrWhiteSpace(clockTimer.Name) ? "Timer" : clockTimer.Name;
-                MultiOpTimerCountdown.Text = $"{FormatRemainingTime(clockTimer.RemainingTime)} remaining";
-                MultiOpTimerToggleBtn.Content = clockTimer.IsRunning ? "Pause" : "Resume";
-            }
-            else if (_focusService.IsRunning || _focusService.Remaining > TimeSpan.Zero)
-            {
-                MultiOpTimerTitle.Text = "Focus Timer";
-                MultiOpTimerCountdown.Text = $"{FormatRemainingTime(_focusService.Remaining, roundUp: true)} remaining";
-                MultiOpTimerToggleBtn.Content = _focusService.IsRunning ? "Pause" : "Resume";
-            }
-        }
-        else
-        {
-            MultiOpTimerRow.Visibility = Visibility.Collapsed;
-        }
-
-        // 3. Recording Row (Voice or Screen)
-        if (IsVoiceRecordingActive || IsScreenRecordingActive)
-        {
-            MultiOpRecordingRow.Visibility = Visibility.Visible;
-            if (IsVoiceRecordingActive)
-            {
-                MultiOpRecordingTitle.Text = "Voice Recording";
-                MultiOpRecordingDuration.Text = $"{FormatRecordingDuration(_voiceRecordingService.CurrentDuration)} recorded";
-                MultiOpRecordingToggleBtn.Content = _voiceRecordingService.IsPaused ? "Resume" : "Pause";
-            }
-            else
-            {
-                MultiOpRecordingTitle.Text = "Screen Recording";
-                MultiOpRecordingDuration.Text = $"{FormatRecordingDuration(_screenRecordingService.CurrentDuration)} recorded";
-                MultiOpRecordingToggleBtn.Content = _screenRecordingService.IsPaused ? "Resume" : "Pause";
-            }
-        }
-        else
-        {
-            MultiOpRecordingRow.Visibility = Visibility.Collapsed;
-        }
-
-        // Dividers
-        MultiOpDivider1.Visibility = (MultiOpMediaRow.Visibility == Visibility.Visible &&
-            (MultiOpTimerRow.Visibility == Visibility.Visible || MultiOpRecordingRow.Visibility == Visibility.Visible))
-            ? Visibility.Visible : Visibility.Collapsed;
-
-        MultiOpDivider2.Visibility = (MultiOpTimerRow.Visibility == Visibility.Visible &&
-            MultiOpRecordingRow.Visibility == Visibility.Visible)
-            ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private static string FormatRecordingDuration(TimeSpan duration)
-    {
-        int totalMins = (int)duration.TotalMinutes;
-        int secs = duration.Seconds;
-        return duration.Hours > 0
-            ? $"{duration.Hours}:{duration.Minutes:D2}:{secs:D2}"
-            : $"{totalMins:D2}:{secs:D2}";
-    }
-
-    private async void ExpandedVoiceRecToggleBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (IsVoiceRecordingActive)
-        {
-            await _voiceRecordingService.TogglePauseResumeAsync();
-            bool isPaused = _voiceRecordingService.IsPaused;
-            ExpandedVoiceRecToggleBtn.Content = isPaused ? "Resume" : "Pause";
-            if (MultiOpRecordingToggleBtn != null) MultiOpRecordingToggleBtn.Content = isPaused ? "Resume" : "Pause";
-        }
-        else if (IsScreenRecordingActive)
-        {
-            _screenRecordingService.TogglePauseResume();
-            bool isPaused = _screenRecordingService.IsPaused;
-            ExpandedVoiceRecToggleBtn.Content = isPaused ? "Resume" : "Pause";
-            if (MultiOpRecordingToggleBtn != null) MultiOpRecordingToggleBtn.Content = isPaused ? "Resume" : "Pause";
-        }
-    }
-
-    private void ExpandedVoiceRecStopBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (IsVoiceRecordingActive)
-        {
-            _voiceRecordingService.StopActiveRecording();
-        }
-        else if (IsScreenRecordingActive)
-        {
-            _screenRecordingService.StopActiveRecording();
-        }
-        if (_isExpanded && (_activeCategory == IslandCategory.VoiceRecording || _activeCategory == IslandCategory.ScreenRecording))
-        {
-            CollapseDock();
-        }
-        UpdateCompactViewVisibility();
-    }
-
     private void OnTrackChanged(MediaTrackInfo track)
     {
         Dispatcher.Invoke(() =>
@@ -2296,7 +1883,7 @@ public partial class MainWindow : Window
                 ShowDockSmooth();
                 WindowHelper.EnsureTopMost(this);
 
-                if (!_isNotificationAlertActive && _activeCategory != IslandCategory.AppNotification && _activeCategory != IslandCategory.LiveLyrics && _activeCategory != IslandCategory.MultiOperations)
+                if (!_isNotificationAlertActive && _activeCategory != IslandCategory.AppNotification && _activeCategory != IslandCategory.LiveLyrics)
                 {
                     _activeCategory = IslandCategory.MediaPlayback;
                 }
@@ -2357,17 +1944,7 @@ public partial class MainWindow : Window
 
                 SplitEqualizer.IsPlaying = track.IsPlaying;
                 PlayPauseIcon.Symbol = track.IsPlaying ? SymbolRegular.Pause24 : SymbolRegular.Play24;
-                if (MultiOpPlayGlyph != null && MultiOpPauseGlyph != null)
-                {
-                    MultiOpPlayGlyph.Visibility = track.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
-                    MultiOpPauseGlyph.Visibility = track.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
-                }
-
                 UpdateCompactViewVisibility();
-                if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-                {
-                    UpdateMultiOperationsUI();
-                }
             }
             else
             {
@@ -2576,7 +2153,6 @@ public partial class MainWindow : Window
         bool isNight = _settingsService.Current.EnableSystemStatus && (_nightLightService?.IsNightModeActive ?? false);
         CompactNightModePill.Visibility = isNight ? Visibility.Visible : Visibility.Collapsed;
         CompactMediaNightMoon.Visibility = isNight ? Visibility.Visible : Visibility.Collapsed;
-        CompactTimerNightMoon.Visibility = isNight ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void CompactClockView_MouseDown(object sender, MouseButtonEventArgs e)
@@ -2597,11 +2173,7 @@ public partial class MainWindow : Window
         else if (e.ChangedButton == MouseButton.Right)
         {
             e.Handled = true;
-            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) && Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-            {
-                _privacyService.CycleSimulation();
-            }
-            else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
             {
                 _simBtToggle = !_simBtToggle;
                 if (_simBtToggle)
@@ -2613,21 +2185,9 @@ public partial class MainWindow : Window
                     _bluetoothService.SimulateConnection("Aryan's iPhone", 60);
                 }
             }
-            else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
-            {
-                _voiceRecordingService.SimulateToggle();
-            }
             else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
             {
                 CycleTestPowerMode();
-            }
-            else if (_isAlarmActive)
-            {
-                _alarmService.Dismiss();
-            }
-            else
-            {
-                _alarmService.TriggerAlarm("Alarm");
             }
         }
     }
@@ -2643,203 +2203,6 @@ public partial class MainWindow : Window
         {
             _nightLightService.OpenNightLightSettings();
         }
-    }
-
-    private void OnAlarmStateChanged(bool isRinging, string alarmTitle)
-    {
-        if (isRinging && !_settingsService.Current.EnableTimersAndAlarms)
-        {
-            return;
-        }
-
-        Dispatcher.Invoke(() =>
-        {
-            _isAlarmActive = isRinging;
-            if (!isRinging) _isAlarmHovered = false;
-            string cleanTitle = UwpResourceResolver.Clean(alarmTitle, "Alarm");
-            CompactAlarmTitleText.Text = string.IsNullOrWhiteSpace(cleanTitle) ? "Alarm" : cleanTitle;
-
-            if (isRinging)
-            {
-                ShowDockSmooth();
-                WindowHelper.EnsureTopMost(this);
-
-                // Clear any temporary compact alerts
-                if (_isUnlockAlertActive)
-                {
-                    _isUnlockAlertActive = false;
-                    _unlockAlertTimer.Stop();
-                    CompactUnlockView.Visibility = Visibility.Collapsed;
-                }
-                if (_isSilentRingAlertActive)
-                {
-                    _isSilentRingAlertActive = false;
-                    _silentRingAlertTimer.Stop();
-                    CompactSilentRingView.Visibility = Visibility.Collapsed;
-                }
-                if (_isDndAlertActive)
-                {
-                    _isDndAlertActive = false;
-                    _dndAlertTimer.Stop();
-                    CompactDndView.Visibility = Visibility.Collapsed;
-                }
-                if (_isNightModeAlertActive)
-                {
-                    _isNightModeAlertActive = false;
-                    _nightModeAlertTimer.Stop();
-                    CompactNightModeView.Visibility = Visibility.Collapsed;
-                }
-                if (_isChargingAlertActive)
-                {
-                    _isChargingAlertActive = false;
-                    _chargingAlertTimer.Stop();
-                    CompactChargingView.Visibility = Visibility.Collapsed;
-                }
-
-                if (_isExpanded)
-                {
-                    _isExpanded = false;
-                    ExpandedContainer.Visibility = Visibility.Collapsed;
-                    CompactView.Visibility = Visibility.Visible;
-                    CompactView.Opacity = 1.0;
-                }
-
-                StartAlarmWiggleAnimation();
-            }
-            else
-            {
-                StopAlarmWiggleAnimation();
-            }
-
-            UpdateAlarmHoverPresentation();
-            UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        });
-    }
-
-    private void CompactAlarmView_MouseEnter(object sender, MouseEventArgs e)
-    {
-        if (!IsAlarmActive) return;
-        _isAlarmHovered = _settingsService.Current.AutoExpandOnHover;
-        UpdateAlarmHoverPresentation();
-    }
-
-    private void CompactAlarmView_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _isAlarmHovered = false;
-        UpdateAlarmHoverPresentation();
-    }
-
-    private bool _alarmCommandPending;
-
-    private async void AlarmSnoozeButton_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await HandleAlarmCommandAsync((FrameworkElement)sender, snooze: true);
-    }
-
-    private async void AlarmDismissButton_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await HandleAlarmCommandAsync((FrameworkElement)sender, snooze: false);
-    }
-
-    private async Task HandleAlarmCommandAsync(FrameworkElement source, bool snooze)
-    {
-        if (_alarmCommandPending || !IsAlarmActive) return;
-
-        if (_alarmService.ActiveNotificationId is not uint id)
-        {
-            if (snooze) _alarmService.Snooze();
-            else _alarmService.Dismiss();
-            return;
-        }
-
-        var alarm = _notificationService.ActiveNotifications.FirstOrDefault(n => n.Id == id);
-        if (alarm?.ClockAlarmTitle == null) return;
-
-        _alarmCommandPending = true;
-        try
-        {
-            bool changed = await _notificationService.ControlClockAlarmAsync(alarm, snooze);
-            await Dispatcher.InvokeAsync(() =>
-            {
-                if (_alarmService.ActiveNotificationId != id) return;
-                if (changed) _alarmService.Dismiss();
-                else if (source.IsVisible) ShowControlFeedback(source, "Open the Clock alarm in Notification Center and try again.");
-            });
-        }
-        finally
-        {
-            await Dispatcher.InvokeAsync(() => _alarmCommandPending = false);
-        }
-    }
-
-    private void UpdateAlarmHoverPresentation()
-    {
-        bool expanded = IsAlarmActive && _isAlarmHovered;
-        bool snoozed = _alarmService.IsSnoozed;
-        CompactAlarmTitleText.Visibility = expanded || snoozed ? Visibility.Visible : Visibility.Collapsed;
-        AlarmSnoozeButton.Visibility = expanded && !snoozed ? Visibility.Visible : Visibility.Collapsed;
-        CompactAlarmIconViewbox.Width = CompactAlarmIconViewbox.Height = expanded ? 28 : 22;
-        AlarmDismissButton.Width = AlarmDismissButton.Height = expanded ? 32 : 28;
-
-        AnimateCompactActivityState();
-    }
-
-    private void OnAlarmSnoozeStarted(TimeSpan duration)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (!_settingsService.Current.EnableTimersAndAlarms) return;
-            int mins = (int)duration.TotalMinutes;
-            CompactAlarmTitleText.Text = $"Snooze {mins}:00";
-            CompactAlarmView.Visibility = Visibility.Visible;
-            AlarmSnoozeButton.Visibility = Visibility.Collapsed;
-            AlarmDismissButton.Visibility = Visibility.Visible;
-            if (_isExpanded)
-            {
-                CollapseDock();
-            }
-            AnimateCompactActivityState();
-            UpdateCompactViewVisibility();
-        });
-    }
-
-    private void OnAlarmSnoozeTick(TimeSpan remaining)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (!_settingsService.Current.EnableTimersAndAlarms) return;
-            if (!_alarmService.IsSnoozed) return;
-            int mins = (int)remaining.TotalMinutes;
-            int secs = remaining.Seconds;
-            CompactAlarmTitleText.Text = $"Snooze {mins}:{secs:D2}";
-            CompactAlarmView.Visibility = Visibility.Visible;
-            AlarmSnoozeButton.Visibility = Visibility.Collapsed;
-            AlarmDismissButton.Visibility = Visibility.Visible;
-            UpdateCompactViewVisibility();
-        });
-    }
-
-    private void StartAlarmWiggleAnimation()
-    {
-        var anim = new DoubleAnimation(-8.0, 8.0, TimeSpan.FromMilliseconds(75))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-        AlarmIconRotate.BeginAnimation(RotateTransform.AngleProperty, anim);
-    }
-
-    private void StopAlarmWiggleAnimation()
-    {
-        AlarmIconRotate.BeginAnimation(RotateTransform.AngleProperty, null);
-        AlarmIconRotate.Angle = 0;
     }
 
     private void ClearTemporaryAlerts(
@@ -3159,45 +2522,6 @@ public partial class MainWindow : Window
                 Dispatcher.Invoke(CycleTestPowerMode);
                 return;
             }
-            if (name.Equals("call", StringComparison.OrdinalIgnoreCase) || name.Equals("incoming_call", StringComparison.OrdinalIgnoreCase))
-            {
-                string caller = parts.Length > 1 ? parts[1].Trim() : "Aryan";
-                string app = parts.Length > 2 ? parts[2].Trim() : "WhatsApp";
-                Dispatcher.Invoke(() =>
-                {
-                    var callNotif = new IslandNotification
-                    {
-                        AppName = app,
-                        Title = caller,
-                        Message = "Incoming voice call",
-                        ReceivedTime = DateTime.Now
-                    };
-                    ShowIncomingCall(callNotif);
-                });
-                return;
-            }
-            if (name.Equals("timer", StringComparison.OrdinalIgnoreCase))
-            {
-                int mins = parts.Length > 1 && int.TryParse(parts[1].Trim(), out int m) ? m : 5;
-                Dispatcher.Invoke(() =>
-                {
-                    _focusService.Start(mins);
-                    ShowDockSmooth();
-                    WindowHelper.EnsureTopMost(this);
-                });
-                return;
-            }
-            if (name.Equals("timer_stop", StringComparison.OrdinalIgnoreCase))
-            {
-                Dispatcher.Invoke(() => _focusService.Stop());
-                return;
-            }
-            if (name.Equals("alarm", StringComparison.OrdinalIgnoreCase))
-            {
-                string alarmTitle = parts.Length > 1 ? parts[1].Trim() : "Morning Alarm";
-                Dispatcher.Invoke(() => _alarmService.TriggerAlarm(alarmTitle));
-                return;
-            }
             if (name.Equals("battery", StringComparison.OrdinalIgnoreCase) || name.Equals("charging", StringComparison.OrdinalIgnoreCase))
             {
                 Dispatcher.Invoke(() => ShowBatteryAlert(BatteryAlertType.Charging));
@@ -3211,16 +2535,6 @@ public partial class MainWindow : Window
             if (name.Equals("unplugged", StringComparison.OrdinalIgnoreCase))
             {
                 Dispatcher.Invoke(() => ShowBatteryAlert(BatteryAlertType.Unplugged));
-                return;
-            }
-            if (name.Equals("privacy_cam", StringComparison.OrdinalIgnoreCase))
-            {
-                Dispatcher.Invoke(() => _privacyService.ToggleCameraSimulation());
-                return;
-            }
-            if (name.Equals("privacy_mic", StringComparison.OrdinalIgnoreCase))
-            {
-                Dispatcher.Invoke(() => _privacyService.ToggleMicrophoneSimulation());
                 return;
             }
             if (name.Equals("dnd", StringComparison.OrdinalIgnoreCase) || name.Equals("dnd_on", StringComparison.OrdinalIgnoreCase))
@@ -3450,7 +2764,7 @@ public partial class MainWindow : Window
             }
 
             foreach (WifiNetworkGlyph glyph in new[]
-                     { MediaWifiStatusGlyph, TimerWifiStatusGlyph, VoiceWifiStatusGlyph, ScreenRecordingWifiStatusGlyph, ClockWifiStatusGlyph })
+                     { MediaWifiStatusGlyph, ClockWifiStatusGlyph })
             {
                 glyph.IsHotspot = state.IsHotspotActive;
                 glyph.ToolTip = networkTooltip;
@@ -3458,11 +2772,6 @@ public partial class MainWindow : Window
             }
 
             UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
         });
     }
 
@@ -3476,10 +2785,7 @@ public partial class MainWindow : Window
             CompactWifiIcon,
             CompactHotspotIcon,
             MediaWifiStatusGlyph,
-            ClockWifiStatusGlyph,
-            TimerWifiStatusGlyph,
-            VoiceWifiStatusGlyph,
-            ScreenRecordingWifiStatusGlyph
+            ClockWifiStatusGlyph
         };
 
         if (!active)
@@ -4119,117 +3425,146 @@ public partial class MainWindow : Window
         });
     }
 
-    private bool _timerCommandPending;
-    private string? _presentedClockTimer;
-    private bool _presentedTimerRunning;
-    private bool _presentedTimerActive;
+    #region Timer
 
-    private void OnFocusTimerTick() => Dispatcher.Invoke(RefreshTimerPresentation);
-
-    private void CompactLiveTimerView_MouseEnter(object sender, MouseEventArgs e)
+    private void InitializeTimer()
     {
-        _timerHoverExitTimer.Stop();
-        if (_settingsService.Current.AutoExpandOnHover) SetTimerHover(true);
+        _timerTick.Tick += (_, _) =>
+        {
+            _notchTimer.Tick();
+            if (CompactTimerView.IsVisible) CompactTimerView.Refresh();
+        };
+        _timerAlarm.Tick += (_, _) =>
+        {
+            System.Media.SystemSounds.Exclamation.Play();
+            if (--_timerAlarmRepeats <= 0) _timerAlarm.Stop();
+        };
+        _timerSetupCloseTimer.Tick += (_, _) =>
+        {
+            _timerSetupCloseTimer.Stop();
+            if (!IsPointerOverDock) CloseTimerSetup();
+        };
+        _notchTimer.Changed += OnTimerChanged;
+        CompactTimerView.StartRequested += duration =>
+        {
+            _isTimerSetupOpen = false;
+            _isTimerHovered = false;
+            _notchTimer.Start(duration);
+        };
+        CompactTimerView.PauseRequested += _notchTimer.TogglePause;
+        CompactTimerView.CancelRequested += _notchTimer.Cancel;
+        CompactTimerView.AddMinuteRequested += _notchTimer.AddMinute;
+        CompactTimerView.MusicRequested += () => ExpandDock(IslandCategory.MediaPlayback, fromHover: true);
     }
 
-    private void CompactLiveTimerView_MouseLeave(object sender, MouseEventArgs e) => ScheduleTimerHoverExit();
-
-    private void ScheduleTimerHoverExit()
+    private void OnTimerChanged()
     {
-        if (_isTimerHovered && !_timerHoverExitTimer.IsEnabled) _timerHoverExitTimer.Start();
+        if (_notchTimer.State == TimerState.Running) _timerTick.Start();
+        else _timerTick.Stop();
+
+        if (_notchTimer.State == TimerState.Finished)
+        {
+            _isTimerSetupOpen = false;
+            _timerAlarmRepeats = 4;
+            System.Media.SystemSounds.Exclamation.Play();
+            _timerAlarm.Start();
+            ClearTemporaryAlerts();
+            if (_isExpanded) CollapseDock();
+            ShowDockSmooth();
+            WindowHelper.EnsureTopMost(this);
+        }
+        else _timerAlarm.Stop();
+
+        UpdateCompactViewVisibility();
+    }
+
+    private void ToggleTimerSetup()
+    {
+        // With a timer already counting, the notch shows it instead.
+        if (_notchTimer.IsActive)
+        {
+            if (_isExpanded) CollapseDock();
+            SetTimerHover(true);
+            return;
+        }
+        if (_isTimerSetupOpen)
+        {
+            CloseTimerSetup();
+            return;
+        }
+        if (_isExpanded) CollapseDock();
+        _isTimerSetupOpen = true;
+        ShowDockSmooth();
+        UpdateCompactViewVisibility();
+    }
+
+    private void CloseTimerSetup()
+    {
+        _timerSetupCloseTimer.Stop();
+        if (!_isTimerSetupOpen) return;
+        _isTimerSetupOpen = false;
+        UpdateCompactViewVisibility();
     }
 
     private void SetTimerHover(bool hovered)
     {
+        if (!_notchTimer.IsActive) hovered = false;
         if (_isTimerHovered == hovered) return;
         _isTimerHovered = hovered;
-        UpdateTimerHoverPresentation();
+        if (_isExpanded || CompactTimerView.Visibility != Visibility.Visible) return;
+        ShowTimerPanel();
+        AnimateCompactActivityState();
     }
 
-    private bool IsDisplayedTimerPaused =>
-        _windowsClockService.ActiveTimer is { } clockTimer ? !clockTimer.IsRunning
-            : !_focusService.IsRunning && _focusService.Remaining > TimeSpan.Zero;
-
-    private void UpdateTimerHoverPresentation(bool animate = true)
+    private void ShowTimerPanel()
     {
-        bool showControls = IsAnyTimerActive && (_isTimerHovered || IsDisplayedTimerPaused || _timerCommandPending);
-        CompactTimerControlsPanel.Visibility = showControls ? Visibility.Visible : Visibility.Collapsed;
-        CompactTimerBackgroundIcon.Visibility = showControls ? Visibility.Collapsed : Visibility.Visible;
-        CompactTimerLabel.Visibility = showControls ? Visibility.Visible : Visibility.Collapsed;
+        var panel = _isTimerSetupOpen ? TimerPanel.Setup
+            : _notchTimer.State == TimerState.Finished ? TimerPanel.Finished
+            : _isTimerHovered ? TimerPanel.Expanded
+            : TimerPanel.Compact;
+        CompactTimerView.Show(_notchTimer, panel, IsMusicActive);
+    }
+
+    private void IdleTimerButton_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        ToggleTimerSetup();
+    }
+
+    #endregion
+
+    #region Calendar events
+
+    private void OnCalendarChanged()
+    {
+        if (!_isExpanded && HasUpcomingEvent) ShowDockSmooth();
+        if (!HasUpcomingEvent) _isEventHovered = false;
+        UpdateCompactViewVisibility();
+    }
+
+    private void SetEventHover(bool hovered, bool animate = true)
+    {
+        _eventHoverExitTimer.Stop();
+        if (!HasUpcomingEvent) hovered = false;
+        if (_isEventHovered == hovered) return;
+        _isEventHovered = hovered;
+        if (_isExpanded || CompactCalendarView.Visibility != Visibility.Visible) return;
+        CompactCalendarView.Show(_calendar.Current!, hovered);
         if (animate) AnimateCompactActivityState();
     }
 
-    private async Task HandleTimerCommandAsync(FrameworkElement source, bool cancel)
+    private void OpenUpcomingEvent()
     {
-        if (_timerCommandPending || !IsAnyTimerActive) return;
-
-        if (_windowsClockService.ActiveTimer is { } clockTimer)
+        string target = _calendar.Current?.JoinUri is { Length: > 0 } link ? link : "outlookcal:";
+        try
         {
-            SetTimerCommandPending(true);
-            try
-            {
-                if (!await _windowsClockService.ControlActiveTimerAsync(clockTimer, cancel))
-                {
-                    await Dispatcher.InvokeAsync(() => ShowControlFeedback(source, "Open the Timer page in Windows Clock and try again."));
-                }
-            }
-            finally
-            {
-                await Dispatcher.InvokeAsync(() => SetTimerCommandPending(false));
-            }
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
         }
-        else if (cancel)
+        catch
         {
-            _focusService.Stop();
+            try { Process.Start(new ProcessStartInfo("ms-outlook:calendar") { UseShellExecute = true }); }
+            catch (Exception ex) { App.Log($"Couldn't open calendar: {ex.Message}"); }
         }
-        else if (_focusService.IsRunning)
-        {
-            _focusService.Pause();
-        }
-        else
-        {
-            _focusService.Resume();
-        }
-    }
-
-    private void SetTimerCommandPending(bool pending)
-    {
-        _timerCommandPending = pending;
-        CompactTimerPauseBtn.IsEnabled = CompactTimerCancelBtn.IsEnabled =
-            FocusToggleButton.IsEnabled = FocusCancelButton.IsEnabled =
-            MultiOpTimerToggleBtn.IsEnabled = MultiOpTimerCancelBtn.IsEnabled = !pending;
-        UpdateTimerHoverPresentation();
-    }
-
-    private static void ShowControlFeedback(FrameworkElement source, string message)
-    {
-        if (!source.IsVisible) return;
-
-        var feedback = new System.Windows.Controls.ToolTip
-        {
-            Content = message,
-            PlacementTarget = source,
-            IsOpen = true
-        };
-        var dismiss = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2.4) };
-        dismiss.Tick += (_, _) =>
-        {
-            dismiss.Stop();
-            feedback.IsOpen = false;
-        };
-        dismiss.Start();
-    }
-
-    private async void CompactTimerPauseBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await HandleTimerCommandAsync((FrameworkElement)sender, cancel: false);
-    }
-
-    private async void CompactTimerCancelBtn_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await HandleTimerCommandAsync((FrameworkElement)sender, cancel: true);
     }
 
     private void AnimateCompactActivityState()
@@ -4239,387 +3574,7 @@ public partial class MainWindow : Window
         AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
     }
 
-    private void OnWindowsClockTimerChanged(WindowsClockTimerInfo? info)
-    {
-        if (!_settingsService.Current.EnableTimersAndAlarms) return;
-
-        if (info != null && _presentedClockTimer == null)
-        {
-            if (_isExpanded && _activeCategory == IslandCategory.IdleClockWeather)
-            {
-                CollapseDock();
-            }
-            ShowDockSmooth();
-        }
-
-        RefreshTimerPresentation();
-    }
-
-    private void RefreshTimerPresentation()
-    {
-        var clockTimer = _windowsClockService.ActiveTimer;
-        bool active = IsAnyTimerActive;
-        bool running = clockTimer?.IsRunning ?? _focusService.IsRunning;
-        bool refreshLayout = _presentedTimerActive != active || _presentedTimerRunning != running ||
-            _presentedClockTimer != clockTimer?.Key;
-        _presentedTimerActive = active;
-        _presentedTimerRunning = running;
-        _presentedClockTimer = clockTimer?.Key;
-
-        UpdateTimerPillCountdown();
-
-        if (_isExpanded && _activeCategory == IslandCategory.FocusTimer && !IsAnyTimerActive)
-        {
-            CollapseDock();
-        }
-        else if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-        {
-            if (refreshLayout)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-            else if (active)
-            {
-                MultiOpTimerCountdown.Text = $"{FocusCountdownText.Text} remaining";
-            }
-        }
-
-        if (refreshLayout)
-        {
-            UpdateTimerHoverPresentation(animate: false);
-            UpdateCompactViewVisibility();
-        }
-    }
-
-    private static string FormatRemainingTime(TimeSpan remaining, bool roundUp = false)
-    {
-        double secondsToDisplay = roundUp ? Math.Ceiling(remaining.TotalSeconds) : remaining.TotalSeconds;
-        int totalSeconds = remaining > TimeSpan.Zero ? Math.Max(1, (int)secondsToDisplay) : 0;
-        int hours = totalSeconds / 3600;
-        int minutes = (totalSeconds % 3600) / 60;
-        int seconds = totalSeconds % 60;
-
-        return hours > 0
-            ? $"{hours}:{minutes:D2}:{seconds:D2}"
-            : $"{minutes:D2}:{seconds:D2}";
-    }
-
-    private void UpdateTimerPillCountdown()
-    {
-        var clockTimer = _windowsClockService.ActiveTimer;
-        string formatted = FormatRemainingTime(clockTimer?.RemainingTime ?? _focusService.Remaining, roundUp: clockTimer == null);
-        bool paused = IsDisplayedTimerPaused;
-        string action = paused ? "Resume" : "Pause";
-
-        FocusCountdownText.Text = formatted;
-        CompactLiveTimerCountdownText.Text = formatted;
-        DetachedTimerCountdownText.Text = formatted;
-        if (Equals(FocusToggleButton.Content, action) && CompactTimerPauseBtn.ToolTip is string tooltip &&
-            tooltip == $"{action} timer") return;
-
-        FocusToggleButton.Content = action;
-        CompactTimerPauseBar1.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
-        CompactTimerPauseBar2.Visibility = paused ? Visibility.Collapsed : Visibility.Visible;
-        CompactTimerPlayTriangle.Visibility = paused ? Visibility.Visible : Visibility.Collapsed;
-        System.Windows.Automation.AutomationProperties.SetName(CompactTimerPauseBtn, $"{action} timer");
-        CompactTimerPauseBtn.ToolTip = $"{action} timer";
-    }
-
-    private static readonly double[] BaseWaveProfile = { 4.5, 7.5, 13.0, 11.0, 6.0, 13.5, 17.0, 13.0, 7.5, 4.5, 8.0, 12.0, 4.5 };
-    private static readonly double[] BarSensitivity = { 0.65, 0.85, 1.25, 1.15, 0.75, 1.30, 1.45, 1.30, 0.85, 0.60, 0.95, 1.20, 0.60 };
-
-    private readonly double[] _currentRecBarHeights = new double[13] { 4.5, 7.5, 13.0, 11.0, 6.0, 13.5, 17.0, 13.0, 7.5, 4.5, 8.0, 12.0, 4.5 };
-    private readonly double[] _targetRecBarHeights = new double[13] { 4.5, 7.5, 13.0, 11.0, 6.0, 13.5, 17.0, 13.0, 7.5, 4.5, 8.0, 12.0, 4.5 };
-    private double _recWavePhase = 0.0;
-    private DispatcherTimer? _recordingWaveformTimer;
-
-    private void StartRecordingWaveformAnimation()
-    {
-        if (_recordingWaveformTimer == null)
-        {
-            _recordingWaveformTimer = new DispatcherTimer(DispatcherPriority.Render)
-            {
-                Interval = TimeSpan.FromMilliseconds(25) // ~40 FPS high-refresh render loop
-            };
-            _recordingWaveformTimer.Tick += OnRecordingWaveformTick;
-        }
-
-        if (!_recordingWaveformTimer.IsEnabled)
-        {
-            _recordingWaveformTimer.Start();
-        }
-    }
-
-    private void StopRecordingWaveformAnimation()
-    {
-        _recordingWaveformTimer?.Stop();
-    }
-
-    private void OnRecordingWaveformTick(object? sender, EventArgs e)
-    {
-        if (!IsScreenRecordingActive)
-        {
-            StopRecordingWaveformAnimation();
-            return;
-        }
-
-        _recWavePhase += 0.14;
-
-        // 2. Screen recording live sound waveform bars (Simple, calm)
-        if (IsScreenRecordingActive)
-        {
-            Border[] screenBars = { ScreenRecBar1, ScreenRecBar2, ScreenRecBar3, ScreenRecBar4, ScreenRecBar5, ScreenRecBar6, ScreenRecBar7, ScreenRecBar8, ScreenRecBar9 };
-            if (_screenRecordingService.IsPaused)
-            {
-                foreach (var bar in screenBars)
-                {
-                    bar.Height = 3.5;
-                }
-            }
-            else
-            {
-                double[] baseH = { 4.0, 6.0, 9.0, 12.0, 14.0, 12.0, 9.0, 6.0, 4.0 };
-                for (int i = 0; i < screenBars.Length; i++)
-                {
-                    double wave = 0.5 + 0.5 * Math.Sin(_recWavePhase + i * 0.5);
-                    double h = 3.5 + (baseH[i] - 3.5) * (0.5 + 0.5 * wave);
-                    screenBars[i].Height = Math.Clamp(h, 3.5, 15.0);
-                }
-            }
-        }
-    }
-
-    private static readonly SolidColorBrush CallGreenBrush = new(Color.FromRgb(0x30, 0xD1, 0x58)); // #30D158 Vibrant Call Green
-    private static readonly SolidColorBrush RecRedBrush = new(Color.FromRgb(0xFF, 0x3B, 0x30));   // #FF3B30 Recording Red
-
-    private bool _isVoiceRecHovered = false;
-    private bool _isScreenRecHovered = false;
-    private bool _isTimerHovered = false;
-    private bool _isAlarmHovered = false;
-
-    private (bool Active, bool Call, bool Paused, string App)? _voicePresentation;
-
-    private void OnVoiceRecordingStateChanged(VoiceRecordingInfo info)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (!_settingsService.Current.EnableRecordingIndicators) return;
-            var state = (info.IsRecording, info.IsCall, info.IsPaused, info.AppName);
-            bool changed = _voicePresentation != state;
-            _voicePresentation = state;
-            if (info.IsRecording)
-            {
-                string duration = FormatRecordingDuration(info.Duration);
-                var label = info.IsCall ? CompactCallDurationText : CompactRecordingDurationText;
-                if (label.Text != duration)
-                {
-                    label.Text = duration;
-                    RecordingDurationSubtext.Text = $"{duration} recorded";
-                    MultiOpRecordingDuration.Text = $"{duration} recorded";
-                }
-                if (!info.IsCall && !info.IsPaused && VoiceWaveform.IsVisible)
-                    VoiceWaveform.Sample(info.PeakLevel);
-                if (!changed) return;
-
-                ShowDockSmooth();
-                WindowHelper.EnsureTopMost(this);
-                RecordingAppNameText.Text = $"{info.AppName} Recording";
-                var callVisibility = info.IsCall ? Visibility.Visible : Visibility.Collapsed;
-                CompactCallIcon.Visibility = CompactCallDurationText.Visibility = CallWaveformBars.Visibility = callVisibility;
-                VoiceWaveform.Visibility = CompactRecordingDurationText.Visibility =
-                    info.IsCall ? Visibility.Collapsed : Visibility.Visible;
-                if (info.IsPaused || info.IsCall) VoiceWaveform.Reset();
-                UpdateVoiceRecordingHoverPresentation();
-            }
-            else
-            {
-                _isVoiceRecHovered = false;
-                VoiceWaveform.Reset();
-                if (_isExpanded && _activeCategory == IslandCategory.VoiceRecording) CollapseDock();
-            }
-            UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        });
-    }
-
-    private void OnScreenRecordingStateChanged(ScreenRecordingInfo info)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (!_settingsService.Current.EnableRecordingIndicators) return;
-            if (info.IsRecording)
-            {
-                ShowDockSmooth();
-                WindowHelper.EnsureTopMost(this);
-
-                int totalMins = (int)info.Duration.TotalMinutes;
-                int secs = info.Duration.Seconds;
-                string durStr = info.Duration.Hours > 0
-                    ? $"{info.Duration.Hours}:{info.Duration.Minutes:D2}:{secs:D2}"
-                    : $"{totalMins:D2}:{secs:D2}";
-
-                CompactScreenRecordingDurationText.Text = durStr;
-
-                if (info.IsPaused)
-                {
-                    ScreenRecWaveformBars.Visibility = Visibility.Collapsed;
-                    ScreenRecDottedLine.Visibility = Visibility.Visible;
-                    ScreenRecPlayPauseButton.Visibility = Visibility.Visible;
-                    UpdateScreenRecPlayPauseIcon(true);
-                    UpdateScreenRecPulseDot(true);
-                }
-                else
-                {
-                    ScreenRecWaveformBars.Visibility = Visibility.Visible;
-                    ScreenRecDottedLine.Visibility = Visibility.Collapsed;
-                    ScreenRecPlayPauseButton.Visibility = _isScreenRecHovered ? Visibility.Visible : Visibility.Collapsed;
-                    UpdateScreenRecPlayPauseIcon(false);
-                    UpdateScreenRecPulseDot(false);
-                }
-
-                StartRecordingWaveformAnimation();
-            }
-            else
-            {
-                StopScreenRecPulseDot();
-                if (_isExpanded && _activeCategory == IslandCategory.ScreenRecording) CollapseDock();
-            }
-
-            UpdateSplitBubbleAnimation(CurrentCompactWidth);
-            UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
-        });
-    }
-
-    private void CompactScreenRecordingView_MouseEnter(object sender, MouseEventArgs e)
-    {
-        if (!_settingsService.Current.AutoExpandOnHover) return;
-        _isScreenRecHovered = true;
-        if (IsScreenRecordingActive)
-        {
-            ScreenRecWaveformBars.Visibility = Visibility.Collapsed;
-            ScreenRecDottedLine.Visibility = Visibility.Collapsed;
-            ScreenRecPlayPauseButton.Visibility = Visibility.Visible;
-            UpdateScreenRecPlayPauseIcon(_screenRecordingService.IsPaused);
-        }
-    }
-
-    private void CompactScreenRecordingView_MouseLeave(object sender, MouseEventArgs e)
-    {
-        _isScreenRecHovered = false;
-        if (IsScreenRecordingActive)
-        {
-            if (_screenRecordingService.IsPaused)
-            {
-                ScreenRecWaveformBars.Visibility = Visibility.Collapsed;
-                ScreenRecDottedLine.Visibility = Visibility.Visible;
-                ScreenRecPlayPauseButton.Visibility = Visibility.Visible;
-            }
-            else
-            {
-                ScreenRecWaveformBars.Visibility = Visibility.Visible;
-                ScreenRecDottedLine.Visibility = Visibility.Collapsed;
-                ScreenRecPlayPauseButton.Visibility = Visibility.Collapsed;
-            }
-        }
-    }
-
-    private void ScreenRecPlayPauseButton_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        _screenRecordingService.TogglePauseResume();
-        UpdateScreenRecPlayPauseIcon(_screenRecordingService.IsPaused);
-        UpdateScreenRecPulseDot(_screenRecordingService.IsPaused);
-    }
-
-    private void UpdateScreenRecPlayPauseIcon(bool isPaused)
-    {
-        if (ScreenRecPlayPauseIcon == null) return;
-        if (isPaused)
-        {
-            // Play icon (triangle)
-            ScreenRecPlayPauseIcon.Data = Geometry.Parse("M 8,5 L 19,12 L 8,19 L 8,5 Z");
-            ScreenRecPlayPauseButton.ToolTip = "Resume Screen Recording";
-        }
-        else
-        {
-            // Pause icon (two vertical bars)
-            ScreenRecPlayPauseIcon.Data = Geometry.Parse("M 6,19 L 10,19 L 10,5 L 6,5 L 6,19 Z M 14,5 L 14,19 L 18,19 L 18,5 L 14,5 Z");
-            ScreenRecPlayPauseButton.ToolTip = "Pause Screen Recording";
-        }
-    }
-
-    private void UpdateScreenRecPulseDot(bool isPaused)
-    {
-        if (ScreenRecPulseDot == null) return;
-        if (isPaused)
-        {
-            ScreenRecPulseDot.BeginAnimation(UIElement.OpacityProperty, null);
-            ScreenRecPulseDot.Opacity = 0.45;
-        }
-        else
-        {
-            var anim = new DoubleAnimation
-            {
-                From = 1.0,
-                To = 0.35,
-                Duration = TimeSpan.FromMilliseconds(700),
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever
-            };
-            ScreenRecPulseDot.BeginAnimation(UIElement.OpacityProperty, anim);
-        }
-    }
-
-    private void StopScreenRecPulseDot()
-    {
-        if (ScreenRecPulseDot != null)
-        {
-            ScreenRecPulseDot.BeginAnimation(UIElement.OpacityProperty, null);
-            ScreenRecPulseDot.Opacity = 1.0;
-        }
-    }
-
-    private void UpdateVoiceRecordingHoverPresentation()
-    {
-        if (!IsVoiceRecordingActive) return;
-        bool expanded = _isVoiceRecHovered && !_voiceRecordingService.IsCallActive;
-        VoiceRecCircleButton.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-        string action = _voiceRecordingService.IsPaused ? "Resume recording" : "Pause recording";
-        VoicePauseIcon.Text = _voiceRecordingService.IsPaused ? "\uE768" : "\uE769";
-        VoiceRecCircleButton.ToolTip = action;
-        System.Windows.Automation.AutomationProperties.SetName(VoiceRecCircleButton, action);
-        VoiceWaveform.Width = expanded ? 64 : 28;
-        CompactRecordingDurationText.FontSize = expanded ? 16 : 12;
-        AnimateCompactActivityState();
-    }
-
-    private async void VoiceRecPause_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        VoiceRecCircleButton.IsEnabled = false;
-        try
-        {
-            if (!await _voiceRecordingService.TogglePauseResumeAsync())
-                VoiceRecCircleButton.ToolTip = "Could not reach Sound Recorder. Open it and try again.";
-        }
-        finally { VoiceRecCircleButton.IsEnabled = true; }
-    }
-
-    private void ScreenRecordingStop_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        _screenRecordingService.StopActiveRecording();
-    }
+    #endregion
 
     private void OnClipboardTextChanged(string text)
     {
@@ -4898,13 +3853,6 @@ public partial class MainWindow : Window
         WindowSnappingService.SnapForegroundWindow(SnapPosition.Maximize);
     }
 
-    private void StartFocusTimerPreset_Click(object sender, RoutedEventArgs e)
-    {
-        _focusService.Start(25);
-        CollapseDock();
-        UpdateCompactViewVisibility();
-    }
-
     private void DismissNotifButton_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
@@ -4931,41 +3879,14 @@ public partial class MainWindow : Window
         _notificationAlertTimer.Start();
     }
 
-    private void SyncClockAlarm()
-    {
-        var active = _notificationService.ActiveNotifications.LastOrDefault(n => n.ClockAlarmTitle != null);
-        if (_settingsService.Current.EnableTimersAndAlarms && active?.ClockAlarmTitle is { } title)
-        {
-            if (_alarmService.ActiveNotificationId != active.Id)
-            {
-                _alarmService.TriggerAlarm(title, active.Id);
-            }
-        }
-        else if (_alarmService.ActiveNotificationId is uint id &&
-                 !_notificationService.ActiveNotifications.Any(n => n.Id == id))
-        {
-            _alarmService.Dismiss();
-        }
-    }
-
     private void OnNotificationReceived(IslandNotification notif)
     {
-        if (notif.ClockAlarmTitle != null) return;
-
         if (!_settingsService.Current.EnableNotifications)
         {
             return;
         }
 
-        // Apple Dynamic Island Incoming Call Banner
-        if (notif.IsIncomingCall)
-        {
-            Dispatcher.Invoke(() =>
-            {
-                ShowIncomingCall(notif);
-            });
-            return;
-        }
+        _calendar.CaptureReminder($"{notif.AppName} {notif.AppId}", notif.Title, notif.Message);
 
         // Don't hijack with notifications from media apps when media track updates (handled natively by media controls)
         if (notif.AppType == KnownNotificationApp.Spotify ||
@@ -5032,7 +3953,6 @@ public partial class MainWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            SyncClockAlarm();
             if (!_settingsService.Current.EnableNotifications) return;
             if (!_isNotificationAlertActive)
             {
@@ -5040,7 +3960,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                _currentNotification = _notificationService.ActiveNotifications.LastOrDefault(n => n.ClockAlarmTitle == null);
+                _currentNotification = _notificationService.LatestNotification;
                 if (_currentNotification != null)
                 {
                     UpdateNotificationUI(_currentNotification);
@@ -5059,34 +3979,13 @@ public partial class MainWindow : Window
             }
 
             UpdateCompactViewVisibility();
-            if (_isExpanded && _activeCategory == IslandCategory.MultiOperations)
-            {
-                UpdateMultiOperationsUI();
-                AnimateIsland(ExpandedWidth, GetMultiOperationsHeight());
-            }
         });
     }
 
     private void UpdateCompactViewVisibility()
     {
-        if (!IsAnyTimerActive && _isTimerHovered)
-        {
-            _isTimerHovered = false;
-            CompactTimerBackgroundIcon.Visibility = Visibility.Visible;
-            CompactTimerControlsPanel.Visibility = Visibility.Collapsed;
-            CompactTimerLabel.Visibility = Visibility.Collapsed;
-        }
-        if (!IsVoiceRecordingActive && _isVoiceRecHovered)
-        {
-            _isVoiceRecHovered = false;
-            VoiceRecCircleButton.Visibility = Visibility.Collapsed;
-        }
-        if (!_isAlarmActive && _isAlarmHovered)
-        {
-            _isAlarmHovered = false;
-            CompactAlarmTitleText.Visibility = Visibility.Collapsed;
-            AlarmSnoozeButton.Visibility = Visibility.Collapsed;
-        }
+        if (!HasUpcomingEvent) _isEventHovered = false;
+        if (!_notchTimer.IsActive) _isTimerHovered = false;
 
         CompactView.Height = CurrentCompactHeight;
 
@@ -5094,8 +3993,6 @@ public partial class MainWindow : Window
         {
             SetWifiActivityAnimation(false);
             CompactView.Visibility = Visibility.Collapsed;
-            DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-            DetachedLeftContainer.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -5104,8 +4001,6 @@ public partial class MainWindow : Window
             SetWifiActivityAnimation(false);
             CompactView.Visibility = Visibility.Collapsed;
             ExpandedContainer.Visibility = Visibility.Collapsed;
-            DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-            DetachedLeftContainer.Visibility = Visibility.Collapsed;
             return;
         }
 
@@ -5122,44 +4017,11 @@ public partial class MainWindow : Window
             ShowDockSmooth();
         }
 
-        bool showRecordingDotWithMedia = ShowRecordingDotWithMedia;
-        MediaPrivacyPanel.Visibility = _isPrivacyIndicatorActive || showRecordingDotWithMedia
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        MediaCameraDot.Visibility = _isCameraActive ? Visibility.Visible : Visibility.Collapsed;
-        MediaMicDot.Visibility = _isMicrophoneActive ? Visibility.Visible : Visibility.Collapsed;
-        if (showRecordingDotWithMedia)
-        {
-            CompactRecordingActivityDot.Visibility = Visibility.Visible;
-            if (!CompactRecordingActivityDot.HasAnimatedProperties)
-            {
-                CompactRecordingActivityDot.BeginAnimation(OpacityProperty, new DoubleAnimation(1.0, 0.15,
-                    TimeSpan.FromMilliseconds(ActivityIndicatorBlinkIntervalMs / 2.0))
-                {
-                    AutoReverse = true,
-                    RepeatBehavior = RepeatBehavior.Forever
-                });
-            }
-        }
-        else
-        {
-            CompactRecordingActivityDot.BeginAnimation(OpacityProperty, null);
-            CompactRecordingActivityDot.Opacity = 1.0;
-            CompactRecordingActivityDot.Visibility = Visibility.Collapsed;
-        }
-
-        if (!IsSplitActive || HasActiveAlert)
-        {
-            DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-            DetachedLeftContainer.Visibility = Visibility.Collapsed;
-        }
-
-        // Apply the next view directly. Taking a still-active timer out of the
+        // Apply the next view directly. Taking a still-active view out of the
         // visual tree during a background refresh drops hover and mouse capture.
         FrameworkElement? nextView = true switch
         {
-            _ when _isIncomingCallActive => CompactIncomingCallView,
-            _ when IsAlarmActive => CompactAlarmView,
+            _ when IsTimerUrgent => CompactTimerView,
             _ when _isUnlockAlertActive => CompactUnlockView,
             _ when _isSilentRingAlertActive => CompactSilentRingView,
             _ when _isChargingAlertActive => CompactChargingView,
@@ -5170,9 +4032,8 @@ public partial class MainWindow : Window
             _ when _isWifiAlertActive && IsWifiActivityActive => CompactWifiView,
             _ when _isNotificationAlertActive && _currentNotification != null => CompactNotificationView,
             _ when IsSplitActive => SplitLeadingMediaView,
-            _ when IsAnyTimerActive => CompactLiveTimerView,
-            _ when IsScreenRecordingActive => CompactScreenRecordingView,
-            _ when IsVoiceRecordingActive => CompactVoiceRecordingView,
+            _ when ShowsTimer => CompactTimerView,
+            _ when HasUpcomingEvent => CompactCalendarView,
             _ when IsMusicActive => CompactMediaView,
             _ when _clipboardFeedbackTimer.IsEnabled => CompactClipboardFeedback,
             _ when _shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard => CompactShelfView,
@@ -5184,15 +4045,21 @@ public partial class MainWindow : Window
             CompactShelfCountText.Text = _shelfItems.Count == 1 ? "1 held" : $"{_shelfItems.Count} held";
         }
 
+        if (nextView == CompactTimerView) ShowTimerPanel();
+
+        if (nextView == CompactCalendarView)
+            CompactCalendarView.Show(_calendar.Current!, _isEventHovered);
+
         foreach (UIElement view in CompactView.Children)
         {
             Visibility visibility = view == nextView ? Visibility.Visible : Visibility.Collapsed;
-            if (view.Visibility != visibility) view.Visibility = visibility;
+            if (view.Visibility == visibility) continue;
+            view.Visibility = visibility;
+            if (visibility == Visibility.Visible && view is FrameworkElement shown) Motion.Reveal(shown);
         }
 
         SetWifiActivityAnimation(_isWifiAlertActive && IsWifiActivityActive);
         UpdateNightModePillVisibility();
-        UpdatePrivacyIndicatorsUI(_isCameraActive, _isMicrophoneActive);
 
         if (!_isExpanded)
         {
@@ -5215,200 +4082,6 @@ public partial class MainWindow : Window
         NotificationContentScroller.ScrollToTop();
         if (_isExpanded && _activeCategory == IslandCategory.AppNotification)
             ResizeExpandedDock();
-    }
-
-    #region Incoming Call Notifications (Apple Dynamic Island)
-
-    public void ShowIncomingCall(IslandNotification notif)
-    {
-        if (!_settingsService.Current.EnableNotifications) return;
-        _autoCollapseTimer.Stop();
-        _bluetoothHoverCollapseTimer.Stop();
-        _expandedByHover = false;
-        _currentIncomingCall = notif;
-        _isIncomingCallActive = true;
-
-        ClearTemporaryAlerts();
-
-        // Update Compact incoming call UI
-        CompactIncomingCallerText.Text = string.IsNullOrWhiteSpace(notif.Title) ? notif.AppName : notif.Title;
-
-        // Update Expanded incoming call UI
-        IncomingCallerNameText.Text = string.IsNullOrWhiteSpace(notif.Title) ? notif.AppName : notif.Title;
-        IncomingCallAppNameText.Text = $"{notif.AppName} Audio Call";
-
-        if (notif.AppLogo != null)
-        {
-            IncomingCallerAvatarImage.Source = notif.AppLogo;
-            IncomingCallerAvatarImage.Visibility = Visibility.Visible;
-            IncomingCallerAvatarBorder.Visibility = Visibility.Visible;
-            IncomingCallAppIcon.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            IncomingCallerAvatarImage.Source = null;
-            IncomingCallerAvatarImage.Visibility = Visibility.Collapsed;
-            IncomingCallerAvatarBorder.Visibility = Visibility.Collapsed;
-            IncomingCallAppIcon.Visibility = Visibility.Visible;
-            IncomingCallAppIcon.SetNotification(notif);
-        }
-
-        // Ringing animation on compact phone icon
-        var ringAnim = new DoubleAnimation(1.0, 0.25, TimeSpan.FromMilliseconds(450))
-        {
-            AutoReverse = true,
-            RepeatBehavior = RepeatBehavior.Forever
-        };
-        CompactIncomingPhoneIcon.BeginAnimation(OpacityProperty, ringAnim);
-
-        ShowDockSmooth();
-        WindowHelper.EnsureTopMost(this);
-
-        // Auto-expand into Apple Dynamic Island Incoming Call Card
-        _activeCategory = IslandCategory.IncomingCall;
-        if (_isExpanded)
-        {
-            ShowActiveCategoryView();
-        }
-        else
-        {
-            ExpandDock();
-        }
-
-        // Standard 30s ringing timeout
-        _incomingCallAlertTimer.Stop();
-        _incomingCallAlertTimer.Interval = TimeSpan.FromSeconds(30.0);
-        _incomingCallAlertTimer.Start();
-    }
-
-    private void DeclineCall_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        DismissIncomingCall(userAction: true);
-    }
-
-    private void AcceptCall_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        _incomingCallAlertTimer.Stop();
-        CompactIncomingPhoneIcon.BeginAnimation(OpacityProperty, null);
-        CompactIncomingPhoneIcon.Opacity = 1.0;
-
-        uint? notifId = _currentIncomingCall?.Id;
-        string callerName = _currentIncomingCall?.Title ?? "Call";
-        string appName = _currentIncomingCall?.AppName ?? "Phone";
-
-        _isIncomingCallActive = false;
-        _currentIncomingCall = null;
-
-        if (notifId.HasValue)
-        {
-            _notificationService.Dismiss(notifId.Value);
-        }
-
-        // Transition smoothly to active call state:
-        // Set voice recording service simulated call state or show ongoing call pill
-        _voiceRecordingService.SimulateCall(callerName, appName);
-
-        if (_isExpanded)
-        {
-            CollapseDock();
-        }
-        else
-        {
-            UpdateCompactViewVisibility();
-        }
-    }
-
-    public void DismissIncomingCall(bool userAction = false)
-    {
-        _incomingCallAlertTimer.Stop();
-        CompactIncomingPhoneIcon.BeginAnimation(OpacityProperty, null);
-        CompactIncomingPhoneIcon.Opacity = 1.0;
-
-        if (_currentIncomingCall != null)
-        {
-            _notificationService.Dismiss(_currentIncomingCall.Id);
-            _currentIncomingCall = null;
-        }
-
-        _isIncomingCallActive = false;
-
-        if (_isExpanded && _activeCategory == IslandCategory.IncomingCall)
-        {
-            CollapseDock();
-        }
-        else
-        {
-            UpdateCompactViewVisibility();
-        }
-    }
-
-    private void SimulateTestIncomingCall()
-    {
-        var testNotif = new IslandNotification
-        {
-            Id = 999999,
-            AppName = "WhatsApp",
-            Title = "Aryan Das",
-            Message = "Incoming voice call...",
-            ReceivedTime = DateTime.Now
-        };
-        ShowIncomingCall(testNotif);
-    }
-
-    #endregion
-
-    private void Start15MinTimer_Click(object sender, RoutedEventArgs e)
-    {
-        _focusService.Start(5);
-        CollapseDock();
-        UpdateCompactViewVisibility();
-    }
-
-    private void DetachedLeftContainer_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _autoCollapseTimer.Stop();
-    }
-
-    private void DetachedLeftContainer_MouseLeave(object sender, MouseEventArgs e)
-    {
-        ScheduleHoverCollapse();
-    }
-
-    private void DetachedLeftContainer_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-    }
-
-    private void DetachedBubbleContainer_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _autoCollapseTimer.Stop();
-        // User explicit requirement: timer stays in notch / bubble without expanding
-    }
-
-    private void DetachedBubbleContainer_MouseLeave(object sender, MouseEventArgs e)
-    {
-        ScheduleHoverCollapse();
-    }
-
-    private void DetachedBubbleContainer_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        // User explicit requirement: timer stays in notch / bubble without expanding
-    }
-
-    private void DetachedSecondaryContainer_MouseEnter(object sender, MouseEventArgs e)
-    {
-        _autoCollapseTimer.Stop();
-    }
-
-    private void DetachedSecondaryContainer_MouseLeave(object sender, MouseEventArgs e)
-    {
-        ScheduleHoverCollapse();
-    }
-
-    private void DetachedSecondaryContainer_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        // User explicit requirement: secondary satellite remains docked / compact
     }
 
     #region Live Lyrics / Captions
@@ -5610,168 +4283,11 @@ public partial class MainWindow : Window
 
     #endregion
 
-    private void OnPrivacyStateChanged(bool isCameraInUse, bool isMicInUse)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (!_settingsService.Current.EnablePrivacyDots)
-            {
-                UpdatePrivacyIndicatorsUI(false, false);
-                return;
-            }
-
-            UpdatePrivacyIndicatorsUI(isCameraInUse, isMicInUse);
-
-            if ((isCameraInUse || isMicInUse) && CanAutoShowDock)
-            {
-                ShowDockSmooth();
-                WindowHelper.EnsureTopMost(this);
-            }
-        });
-    }
-
-    private void UpdatePrivacyIndicatorsUI(bool isCameraInUse, bool isMicInUse)
-    {
-        bool anyActive = isCameraInUse || isMicInUse;
-        _isPrivacyIndicatorActive = anyActive;
-        _isCameraActive = isCameraInUse;
-        _isMicrophoneActive = isMicInUse;
-
-        Visibility camVis = isCameraInUse ? Visibility.Visible : Visibility.Collapsed;
-        Visibility micVis = isMicInUse ? Visibility.Visible : Visibility.Collapsed;
-        Visibility anyVis = anyActive ? Visibility.Visible : Visibility.Collapsed;
-
-        // 1. Media View: Equalizer shifts to the left, privacy dots sit on the right
-        MediaPrivacyPanel.Visibility = anyActive || ShowRecordingDotWithMedia
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        MediaCameraDot.Visibility = camVis;
-        MediaMicDot.Visibility = micVis;
-
-        // 2. Split Leading Media View
-        SplitPrivacyPanel.Visibility = anyVis;
-        SplitCameraDot.Visibility = camVis;
-        SplitMicDot.Visibility = micVis;
-
-        // 3. Voice Recording View
-        VoicePrivacyPanel.Visibility = _voiceRecordingService?.IsCallActive == true ? anyVis : Visibility.Collapsed;
-        VoiceWifiStatusGlyph.Visibility = _voiceRecordingService?.IsCallActive == true && IsWifiActivityActive
-            ? Visibility.Visible : Visibility.Collapsed;
-        VoiceCameraDot.Visibility = camVis;
-        VoiceMicDot.Visibility = micVis;
-
-        // 4. Screen Recording View
-        ScreenRecPrivacyPanel.Visibility = anyVis;
-        ScreenRecCameraDot.Visibility = camVis;
-        ScreenRecMicDot.Visibility = micVis;
-
-        // 5. Live Timer View
-        TimerPrivacyPanel.Visibility = anyVis;
-        TimerCameraDot.Visibility = camVis;
-        TimerMicDot.Visibility = micVis;
-
-        // 6. Clock View
-        ClockPrivacyPanel.Visibility = anyVis;
-        ClockCameraDot.Visibility = camVis;
-        ClockMicDot.Visibility = micVis;
-
-        // 7. Standalone Notch Privacy Panel (for idle/blank notch when no specific view is showing)
-        bool isBlankNotch = !IsMusicActive && !IsVoiceRecordingActive && !IsScreenRecordingActive && !IsAnyTimerActive &&
-                            !_isAlarmActive && !_isBluetoothAlertActive && !_isPowerModeAlertActive &&
-                            !_isChargingAlertActive && !_isNotificationAlertActive && !_isIncomingCallActive && !_isUnlockAlertActive &&
-                            !_isSilentRingAlertActive && !_isDndAlertActive && !_isNightModeAlertActive && !_isWifiAlertActive &&
-                            CompactClockView.Visibility != Visibility.Visible &&
-                            CompactShelfView.Visibility != Visibility.Visible &&
-                            CompactClipboardFeedback.Visibility != Visibility.Visible;
-
-        CameraPrivacyDot.Visibility = camVis;
-        MicPrivacyDot.Visibility = micVis;
-
-        if (anyActive && isBlankNotch)
-        {
-            bool wasCollapsed = PrivacyIndicatorPanel.Visibility != Visibility.Visible;
-            PrivacyIndicatorPanel.Visibility = Visibility.Visible;
-            if (wasCollapsed)
-            {
-                var anim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)) { FillBehavior = FillBehavior.Stop };
-                PrivacyIndicatorPanel.Opacity = 1.0;
-                PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, anim);
-            }
-            else
-            {
-                PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, null);
-                PrivacyIndicatorPanel.Opacity = 1.0;
-            }
-        }
-        else
-        {
-            PrivacyIndicatorPanel.BeginAnimation(OpacityProperty, null);
-            PrivacyIndicatorPanel.Opacity = 0.0;
-            PrivacyIndicatorPanel.Visibility = Visibility.Collapsed;
-        }
-
-        // Animate dock width to smoothly expand/contract
-        if (!_isExpanded)
-        {
-            if (!_isExpanded)
-            {
-                AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
-            }
-        }
-    }
-
-    private void MediaPrivacyPanel_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        _privacyService.CycleSimulation();
-    }
-
     private void MainWindow_KeyDown(object sender, KeyEventArgs e)
     {
         if ((Keyboard.Modifiers & ModifierKeys.Control) != 0 && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
         {
-            if (e.Key == Key.C)
-            {
-                _privacyService.ToggleCameraSimulation();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.M)
-            {
-                _privacyService.ToggleMicrophoneSimulation();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.S)
-            {
-                _screenRecordingService.ToggleManualTest();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.V)
-            {
-                _voiceRecordingService.SimulateToggle();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Space)
-            {
-                if (IsScreenRecordingActive)
-                {
-                    _screenRecordingService.TogglePauseResume();
-                    UpdateScreenRecPlayPauseIcon(_screenRecordingService.IsPaused);
-                    UpdateScreenRecPulseDot(_screenRecordingService.IsPaused);
-                    e.Handled = true;
-                }
-                else if (IsVoiceRecordingActive)
-                {
-                    _ = _voiceRecordingService.TogglePauseResumeAsync();
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key == Key.I)
-            {
-                // Test incoming call simulation
-                SimulateTestIncomingCall();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.W)
+            if (e.Key == Key.W)
             {
                 // Test Wi-Fi connected alert (5s auto-dismiss)
                 TriggerWifiConnectedAlert(_lastWifiNetworkName ?? "Jio_5", false);
@@ -5794,21 +4310,6 @@ public partial class MainWindow : Window
             {
                 // Test Power Mode cycle
                 CycleTestPowerMode();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.T)
-            {
-                // Test Timer (5m)
-                if (_focusService.IsRunning)
-                {
-                    _focusService.Stop();
-                }
-                else
-                {
-                    _focusService.Start(5);
-                    ShowDockSmooth();
-                    WindowHelper.EnsureTopMost(this);
-                }
                 e.Handled = true;
             }
             else if (e.Key == Key.N)
@@ -5870,10 +4371,7 @@ public partial class MainWindow : Window
         ExpandedContainer.BeginAnimation(OpacityProperty, null);
         CompactView.Visibility = Visibility.Collapsed;
         ExpandedContainer.Visibility = Visibility.Collapsed;
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
-        AnimateIslandDimension(WidthProperty, DragHoverWidth);
-        AnimateIslandDimension(HeightProperty, DragHoverHeight);
+        _notchSize.MoveTo(DragHoverWidth, DragHoverHeight);
 
         DragDropFeedbackOverlay.Visibility = Visibility.Visible;
         DragDropFeedbackOverlay.Opacity = 1.0;
@@ -6536,18 +5034,13 @@ public partial class MainWindow : Window
         _isExpanded = false;
         CompactView.BeginAnimation(OpacityProperty, null);
         ExpandedContainer.BeginAnimation(OpacityProperty, null);
-        IslandContainer.BeginAnimation(WidthProperty, null);
-        IslandContainer.BeginAnimation(HeightProperty, null);
         CompactView.Opacity = 0.0;
         ExpandedContainer.Opacity = 0.0;
         CompactView.Visibility = Visibility.Collapsed;
         ExpandedContainer.Visibility = Visibility.Collapsed;
-        DetachedBubbleContainer.Visibility = Visibility.Collapsed;
-        DetachedLeftContainer.Visibility = Visibility.Collapsed;
         DragDropFeedbackOverlay.Visibility = Visibility.Visible;
         DragDropFeedbackOverlay.Opacity = 1.0;
-        IslandContainer.Width = DragHoverWidth;
-        IslandContainer.Height = DragHoverHeight;
+        _notchSize.MoveTo(DragHoverWidth, DragHoverHeight);
         DragCopyIndicator.Visibility = Visibility.Collapsed;
         DragShelfIndicator.Visibility = Visibility.Collapsed;
         DragShareIndicator.Visibility = Visibility.Collapsed;

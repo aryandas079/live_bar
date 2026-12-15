@@ -182,7 +182,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="Auto-Expand on Hover" />
-                                        <TextBlock Text="Expand an enabled media, timer, or recording card while that activity is running." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="Expand an enabled media or calendar card while that activity is showing." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <ToggleSwitch x:Name="AutoExpandToggle" Grid.Column="1" OnContent="On" OffContent="Off" Toggled="SettingToggle_Toggled" />
                                 </Grid>
@@ -321,10 +321,8 @@
                                 <Button Content="Enable all modules" Click="EnableAllModules_Click" />
 
                                 <ToggleSwitch x:Name="ModMediaToggle" Header="Media Playback &amp; Live Lyrics" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
-                                <ToggleSwitch x:Name="ModNotificationsToggle" Header="Notifications &amp; Incoming Calls" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
-                                <ToggleSwitch x:Name="ModTimersToggle" Header="Timers &amp; Alarms" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
-                                <ToggleSwitch x:Name="ModRecordingToggle" Header="Voice &amp; Screen Recording Indicators" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
-                                <ToggleSwitch x:Name="ModPrivacyToggle" Header="Camera (Green) &amp; Microphone (Orange) Privacy Dots" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <ToggleSwitch x:Name="ModNotificationsToggle" Header="Notifications" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <ToggleSwitch x:Name="ModTimerToggle" Header="Timer" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModBatteryToggle" Header="Battery &amp; Charging Alerts" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModBluetoothToggle" Header="Bluetooth Device Connections" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModWifiToggle" Header="Wi-Fi &amp; Hotspot Status" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />

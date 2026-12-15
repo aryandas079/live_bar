@@ -20,6 +20,12 @@ namespace WindowsLive.WinUI3;
 
 public sealed partial class MainWindow : Window
 {
+    private const int MinimumWindowWidth = 800;
+    private const int MinimumWindowHeight = 600;
+    private const uint WmGetMinMaxInfo = 0x0024;
+    private const uint WmNcDestroy = 0x0082;
+    private static readonly SUBCLASSPROC WindowSubclassCallback = HandleWindowMessage;
+
     private static readonly string OverlayExePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "WindowsLive",
@@ -36,6 +42,8 @@ public sealed partial class MainWindow : Window
     private string _lastSettingsSnapshot = string.Empty;
     private readonly DispatcherTimer _statusTimer;
     private readonly DispatcherTimer _saveDebounceTimer;
+    private AppWindow? _appWindow;
+    private bool _isEnforcingMinimumSize;
 
     public MainWindow()
     {
@@ -85,6 +93,10 @@ public sealed partial class MainWindow : Window
 
         Closed += (_, _) =>
         {
+            if (_appWindow != null)
+            {
+                _appWindow.Changed -= OnAppWindowChanged;
+            }
             _statusTimer.Stop();
             _saveDebounceTimer.Stop();
             if (_hasPendingSave)
@@ -101,6 +113,83 @@ public sealed partial class MainWindow : Window
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern bool SetWindowSubclass(IntPtr hWnd, SUBCLASSPROC callback, UIntPtr subclassId, UIntPtr referenceData);
+
+    [DllImport("comctl32.dll")]
+    private static extern IntPtr DefSubclassProc(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("comctl32.dll")]
+    private static extern bool RemoveWindowSubclass(IntPtr hWnd, SUBCLASSPROC callback, UIntPtr subclassId);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hWnd);
+
+    private delegate IntPtr SUBCLASSPROC(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MINMAXINFO
+    {
+        public POINT Reserved;
+        public POINT MaxSize;
+        public POINT MaxPosition;
+        public POINT MinTrackSize;
+        public POINT MaxTrackSize;
+    }
+
+    private static IntPtr HandleWindowMessage(IntPtr hWnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData)
+    {
+        // WinUI also handles sizing messages. Apply our limits after it has
+        // supplied its defaults so they cannot replace the minimum.
+        IntPtr result = DefSubclassProc(hWnd, message, wParam, lParam);
+        if (message == WmGetMinMaxInfo)
+        {
+            double scale = Math.Max(96u, GetDpiForWindow(hWnd)) / 96.0;
+            var info = Marshal.PtrToStructure<MINMAXINFO>(lParam);
+            info.MinTrackSize.X = Math.Max(info.MinTrackSize.X, (int)Math.Ceiling(MinimumWindowWidth * scale));
+            info.MinTrackSize.Y = Math.Max(info.MinTrackSize.Y, (int)Math.Ceiling(MinimumWindowHeight * scale));
+            Marshal.StructureToPtr(info, lParam, false);
+        }
+        else if (message == WmNcDestroy)
+        {
+            RemoveWindowSubclass(hWnd, WindowSubclassCallback, subclassId);
+        }
+
+        return result;
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (!args.DidSizeChange || _isEnforcingMinimumSize ||
+            sender.Presenter is not OverlappedPresenter { State: OverlappedPresenterState.Restored })
+        {
+            return;
+        }
+
+        // Programmatic resizing and snapping can bypass WM_GETMINMAXINFO.
+        double scale = Math.Max(96u, GetDpiForWindow(WindowNative.GetWindowHandle(this))) / 96.0;
+        int width = Math.Max(sender.Size.Width, (int)Math.Ceiling(MinimumWindowWidth * scale));
+        int height = Math.Max(sender.Size.Height, (int)Math.Ceiling(MinimumWindowHeight * scale));
+        if (width == sender.Size.Width && height == sender.Size.Height) return;
+
+        _isEnforcingMinimumSize = true;
+        try
+        {
+            sender.Resize(new SizeInt32(width, height));
+        }
+        finally
+        {
+            _isEnforcingMinimumSize = false;
+        }
+    }
+
     private void ConfigureWindowSize()
     {
         try
@@ -108,7 +197,14 @@ public sealed partial class MainWindow : Window
             IntPtr hwnd = WindowNative.GetWindowHandle(this);
             Microsoft.UI.WindowId windowId = Win32Interop.GetWindowIdFromWindow(hwnd);
             AppWindow appWindow = AppWindow.GetFromWindowId(windowId);
-            appWindow.Resize(new SizeInt32(980, 680));
+            _appWindow = appWindow;
+            appWindow.Changed += OnAppWindowChanged;
+            if (!SetWindowSubclass(hwnd, WindowSubclassCallback, (UIntPtr)1, UIntPtr.Zero))
+            {
+                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not install minimum window size handling.");
+            }
+            double scale = Math.Max(96u, GetDpiForWindow(hwnd)) / 96.0;
+            appWindow.Resize(new SizeInt32((int)Math.Ceiling(980 * scale), (int)Math.Ceiling(680 * scale)));
             string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
             if (File.Exists(iconPath))
             {
@@ -122,7 +218,11 @@ public sealed partial class MainWindow : Window
                 if (hLarge != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, (IntPtr)1, hLarge);
             }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            App.Log($"Window size configuration failed: {ex}");
+            throw;
+        }
     }
 
     private void ConfigureSliderRanges()
@@ -177,9 +277,7 @@ public sealed partial class MainWindow : Window
 
             ModMediaToggle.IsOn = _settings.EnableMediaAndLyrics;
             ModNotificationsToggle.IsOn = _settings.EnableNotifications;
-            ModTimersToggle.IsOn = _settings.EnableTimersAndAlarms;
-            ModRecordingToggle.IsOn = _settings.EnableRecordingIndicators;
-            ModPrivacyToggle.IsOn = _settings.EnablePrivacyDots;
+            ModTimerToggle.IsOn = _settings.EnableTimer;
             ModBatteryToggle.IsOn = _settings.EnableBatteryAndPower;
             ModBluetoothToggle.IsOn = _settings.EnableBluetooth;
             ModWifiToggle.IsOn = _settings.EnableWifi;
@@ -223,9 +321,7 @@ public sealed partial class MainWindow : Window
 
         _settings.EnableMediaAndLyrics = ModMediaToggle.IsOn;
         _settings.EnableNotifications = ModNotificationsToggle.IsOn;
-        _settings.EnableTimersAndAlarms = ModTimersToggle.IsOn;
-        _settings.EnableRecordingIndicators = ModRecordingToggle.IsOn;
-        _settings.EnablePrivacyDots = ModPrivacyToggle.IsOn;
+        _settings.EnableTimer = ModTimerToggle.IsOn;
         _settings.EnableBatteryAndPower = ModBatteryToggle.IsOn;
         _settings.EnableBluetooth = ModBluetoothToggle.IsOn;
         _settings.EnableWifi = ModWifiToggle.IsOn;
@@ -511,8 +607,7 @@ public sealed partial class MainWindow : Window
         _isLoading = true;
         try
         {
-            foreach (var toggle in new[] { ModMediaToggle, ModNotificationsToggle, ModTimersToggle, ModRecordingToggle,
-                ModPrivacyToggle, ModBatteryToggle, ModBluetoothToggle, ModWifiToggle, ModDragDropToggle, ModWeatherToggle,
+            foreach (var toggle in new[] { ModMediaToggle, ModNotificationsToggle, ModTimerToggle, ModBatteryToggle, ModBluetoothToggle, ModWifiToggle, ModDragDropToggle, ModWeatherToggle,
                 ModSystemStatusToggle })
                 toggle.IsOn = true;
         }

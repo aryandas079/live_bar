@@ -24,11 +24,9 @@ public class IslandSettings
     public bool ShowShadow { get; set; } = true;
 
     // Modules
+    public bool EnableTimer { get; set; } = true; // on for settings files saved before the timer existed
     public bool EnableMediaAndLyrics { get; set; }
     public bool EnableNotifications { get; set; }
-    public bool EnableTimersAndAlarms { get; set; }
-    public bool EnableRecordingIndicators { get; set; }
-    public bool EnablePrivacyDots { get; set; }
     public bool EnableBatteryAndPower { get; set; }
     public bool EnableBluetooth { get; set; }
     public bool EnableWifi { get; set; }

@@ -25,7 +25,6 @@ public class IslandNotification
     public uint Id { get; set; }
     public string AppName { get; set; } = "Notification";
     public string AppId { get; set; } = "";
-    public string? ClockAlarmTitle { get; set; }
     public string Title { get; set; } = "";
     public string Message { get; set; } = "";
     public BitmapImage? AppLogo { get; set; }
@@ -50,48 +49,6 @@ public class IslandNotification
         AppName.Contains("Teams", StringComparison.OrdinalIgnoreCase) ||
         AppName.Contains("Messages", StringComparison.OrdinalIgnoreCase) ||
         AppName.Contains("Chat", StringComparison.OrdinalIgnoreCase);
-
-    public bool IsIncomingCall
-    {
-        get
-        {
-            string combined = $"{AppName} {AppId} {Title} {Message}".ToLowerInvariant();
-            if (combined.Contains("incoming call") ||
-                combined.Contains("calling...") ||
-                combined.Contains("calling you") ||
-                combined.Contains("call from") ||
-                combined.Contains("incoming voice call") ||
-                combined.Contains("incoming video call") ||
-                combined.Contains("incoming audio") ||
-                combined.Contains("incoming video") ||
-                combined.Contains("voice call") ||
-                combined.Contains("video call") ||
-                combined.Contains("audio call") ||
-                combined.Contains("ringing...") ||
-                combined.Contains("is calling"))
-            {
-                return true;
-            }
-
-            // Communication / Calling Apps (WhatsApp, Telegram, Teams, Skype, Zoom, Phone Link, Discord, Meet)
-            bool isCallingApp = combined.Contains("whatsapp") || combined.Contains("telegram") ||
-                                combined.Contains("teams") || combined.Contains("skype") ||
-                                combined.Contains("zoom") || combined.Contains("discord") ||
-                                combined.Contains("phonelink") || combined.Contains("your phone") ||
-                                combined.Contains("phone link") || combined.Contains("google meet") ||
-                                combined.Contains("meet");
-
-            if (isCallingApp && (combined.Contains("call") || combined.Contains("incoming") || combined.Contains("ringing")))
-            {
-                if (!combined.Contains("missed") && !combined.Contains("ended") && !combined.Contains("declined"))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-    }
 
     public string DisplayTitle
     {

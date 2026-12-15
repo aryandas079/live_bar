@@ -6,17 +6,11 @@ public enum IslandCategory
     ChargingAnimation,
     DeviceBattery,
     AppNotification,
-    FocusTimer,
     LiveActivities,
     HardwareVolumeBrightness,
     LiveClipboard,
     WindowSnapping,
-    TimerQuickSet,
-    VoiceRecording,
-    ScreenRecording,
     BluetoothDevice,
-    IncomingCall,
     LiveLyrics,
     IdleClockWeather,
-    MultiOperations
 }
