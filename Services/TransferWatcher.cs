@@ -5,7 +5,7 @@ using System.Text;
 
 namespace WindowsLive.Services;
 
-public enum TransferDirection { Download, Upload }
+public enum TransferDirection { Download, Upload, Copy }
 
 /// <summary>One download or upload the notch can show.</summary>
 public sealed record BackgroundTransfer(
@@ -19,10 +19,14 @@ public sealed record BackgroundTransfer(
     bool IsDone,
     bool IsPaused,
     bool IsNetworkOnly,
-    string? FilePath)
+    string? FilePath,
+    double? KnownProgress = null,
+    string? Detail = null,
+    string? Speed = null,
+    string? TimeLeft = null)
 {
     /// <summary>0 to 1, or null when the full size is not known.</summary>
-    public double? Progress => IsDone ? 1 : Total > 0 ? Math.Clamp((double)Bytes / Total, 0, 1) : null;
+    public double? Progress => IsDone ? 1 : KnownProgress ?? (Total > 0 ? Math.Clamp((double)Bytes / Total, 0, 1) : (double?)null);
 }
 
 /// <summary>

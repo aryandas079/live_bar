@@ -193,6 +193,10 @@ public partial class MainWindow : Window
 
     private readonly CalendarWatcher _calendar = new();
     private readonly TransferWatcher _transferWatcher = new();
+    private readonly NetworkMonitor _networkMonitor = new();
+    private readonly RecordingWatcher _recordingWatcher = new();
+    private RecordingState _recording = RecordingState.None;
+    private readonly FileCopyWatcher _copyWatcher = new();
     private IReadOnlyList<BackgroundTransfer> _transferList = [];
     private readonly SystemMonitor _systemMonitor = new();
     private SystemStats? _systemStats;
@@ -246,6 +250,7 @@ public partial class MainWindow : Window
 
     private bool HasActiveContent =>
         _ringingCall != null ||
+        IsRecordingShown ||
         HasTransfers ||
         ShowsTimer ||
         HasUpcomingEvent ||
@@ -319,6 +324,10 @@ public partial class MainWindow : Window
             else if (_isNightModeAlertActive)
             {
                 baseWidth = 215.0;
+            }
+            else if (IsRecordingShown)
+            {
+                baseWidth = CompactRecordingView.IsActionsOpen ? 100.0 : 56.0;
             }
             else if (_isBluetoothAlertActive)
             {
@@ -412,7 +421,15 @@ public partial class MainWindow : Window
             _powerModeService.PowerModeChanged += OnPowerModeChanged;
             _calendar.Changed += () => Dispatcher.BeginInvoke(OnCalendarChanged);
             _transferWatcher.Changed += () => Dispatcher.BeginInvoke(OnTransfersChanged);
+            _copyWatcher.Changed += () => Dispatcher.BeginInvoke(OnTransfersChanged);
+            _recordingWatcher.Changed += () => Dispatcher.BeginInvoke(OnRecordingChanged);
+            ExpandedRecordingControls.PauseRequested += () => Task.Run(() => RecordingActions.Pause());
+            ExpandedRecordingControls.StopRequested += () => Task.Run(() => RecordingActions.Stop());
+            CompactRecordingView.PauseRequested += () => Task.Run(() => RecordingActions.Pause());
+            CompactRecordingView.StopRequested += () => Task.Run(() => RecordingActions.Stop());
+            CompactRecordingView.ActionsToggled += () => UpdateCompactViewVisibility();
             _systemMonitor.Changed += () => Dispatcher.BeginInvoke(OnSystemStatsChanged);
+            _networkMonitor.Changed += () => Dispatcher.BeginInvoke(new Action(() => ViewTransfers.UpdateNetwork(_networkMonitor.Current)));
             CompactCalendarView.Opened += OpenUpcomingEvent;
             CompactCallView.AcceptRequested += () => OnCallAction(accept: true);
             CompactCallView.DeclineRequested += () => OnCallAction(accept: false);
@@ -437,7 +454,10 @@ public partial class MainWindow : Window
                     _powerModeService.Start();
                     _calendar.Start();
                     if (_settingsService.Current.EnableTransfers) _transferWatcher.Start();
+                    if (_settingsService.Current.EnableFileCopyProgress) _copyWatcher.Start();
+                    if (_settingsService.Current.EnableRecordingIndicator) _recordingWatcher.Start();
                     _systemMonitor.Start();
+                    _networkMonitor.Start();
                     SetupBluetoothTestTriggerWatcher();
                     App.Log("All background services started asynchronously in parallel.");
                 }
@@ -1169,6 +1189,10 @@ public partial class MainWindow : Window
         }
         if (settings.EnableTransfers) _transferWatcher.Start();
         else _transferWatcher.Stop();
+        if (settings.EnableFileCopyProgress) _copyWatcher.Start();
+        else _copyWatcher.Stop();
+        if (settings.EnableRecordingIndicator) _recordingWatcher.Start();
+        else _recordingWatcher.Stop();
         if (!settings.EnableTimer)
         {
             _isTimerSetupOpen = false;
@@ -1528,6 +1552,9 @@ public partial class MainWindow : Window
 
     private bool IsPointerOverDock => IslandContainer.IsMouseOver;
 
+    /// <summary>Set when the user opens a panel by clicking it, so leaving the notch does not close it at once.</summary>
+    private bool _clickOpened;
+
     private bool CanAutoCollapse => _isExpanded && !_isPinned && !_isDraggingSlider &&
         !IsFeedbackSurfaceActive && _activeCategory != IslandCategory.LiveLyrics &&
         !(_activeCategory == IslandCategory.AppNotification && _isNotificationAlertActive) &&
@@ -1639,7 +1666,7 @@ public partial class MainWindow : Window
         {
             _activeCategory = IslandCategory.DeviceBattery;
         }
-        else if (IsMusicActive)
+        else if (IsSongPlaying)
         {
             _activeCategory = IslandCategory.MediaPlayback;
         }
@@ -1683,6 +1710,8 @@ public partial class MainWindow : Window
     private void CollapseDock()
     {
         _expandedByHover = false;
+        _clickOpened = false;
+        _autoCollapseTimer.Interval = HoverExitGracePeriod;
         if (IsFeedbackSurfaceActive) return;
         if (!_isExpanded) return;
         _isExpanded = false;
@@ -1771,6 +1800,7 @@ public partial class MainWindow : Window
 
     private void ShowActiveCategoryView()
     {
+        SyncRecordingControls();
         if (IsFeedbackSurfaceActive) return;
         var previousView = _isExpanded ? _shownCategoryView : null;
         ViewMediaPlayback.Visibility = _activeCategory == IslandCategory.MediaPlayback ? Visibility.Visible : Visibility.Collapsed;
@@ -3154,23 +3184,6 @@ public partial class MainWindow : Window
         _unlockAlertTimer.Start();
     }
 
-    private static void PlayUnlockSound()
-    {
-        try
-        {
-            string soundPath = GetOrGenerateUnlockSound();
-            if (!string.IsNullOrEmpty(soundPath) && System.IO.File.Exists(soundPath))
-            {
-                // Play exclusively through built-in device speakers (bypassing headphones/AirPods/Bluetooth)
-                SpeakerAudioService.PlayUnlockSoundOnSpeakers(soundPath);
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"PlayUnlockSound error: {ex.Message}");
-        }
-    }
-
     private static string GetOrGenerateUnlockSound()
     {
         try
@@ -3264,7 +3277,6 @@ public partial class MainWindow : Window
         };
         _timerAlarm.Tick += (_, _) =>
         {
-            System.Media.SystemSounds.Exclamation.Play();
             if (--_timerAlarmRepeats <= 0) _timerAlarm.Stop();
         };
         _timerSetupCloseTimer.Tick += (_, _) =>
@@ -3280,9 +3292,21 @@ public partial class MainWindow : Window
             _notchTimer.Start(duration);
         };
         CompactTimerView.PauseRequested += _notchTimer.TogglePause;
-        CompactTimerView.CancelRequested += _notchTimer.Cancel;
+        CompactTimerView.CancelRequested += () => { _pomodoroPhase = 0; _notchTimer.Cancel(); };
+        CompactTimerView.PomodoroRequested += StartPomodoro;
         CompactTimerView.AddMinuteRequested += _notchTimer.AddMinute;
         CompactTimerView.MusicRequested += () => ExpandDock(IslandCategory.MediaPlayback, fromHover: true);
+    }
+
+    /// <summary>0 none, 1 focus (25 min), 2 break (5 min). A focus period is followed by its break automatically.</summary>
+    private int _pomodoroPhase;
+
+    private void StartPomodoro()
+    {
+        _isTimerSetupOpen = false;
+        _isTimerHovered = false;
+        _pomodoroPhase = 1;
+        _notchTimer.Start(TimeSpan.FromMinutes(25));
     }
 
     private void OnTimerChanged()
@@ -3290,11 +3314,18 @@ public partial class MainWindow : Window
         if (_notchTimer.State == TimerState.Running) _timerTick.Start();
         else _timerTick.Stop();
 
+        if (_notchTimer.State == TimerState.Finished && _pomodoroPhase == 1)
+        {
+            _pomodoroPhase = 2;
+            _notchTimer.Start(TimeSpan.FromMinutes(5));
+            return;
+        }
+        if (_notchTimer.State == TimerState.Finished && _pomodoroPhase == 2) _pomodoroPhase = 0;
+
         if (_notchTimer.State == TimerState.Finished)
         {
             _isTimerSetupOpen = false;
             _timerAlarmRepeats = 4;
-            System.Media.SystemSounds.Exclamation.Play();
             _timerAlarm.Start();
             ClearTemporaryAlerts();
             if (_isExpanded) CollapseDock();
@@ -3369,6 +3400,7 @@ public partial class MainWindow : Window
             // Whole-PC download traffic during playback is most likely the video itself.
             ? _transferWatcher.Current.Where(t => !(t.IsNetworkOnly && t.Direction == TransferDirection.Download && IsMusicPlaying)).ToList()
             : [];
+        if (_settingsService.Current.EnableFileCopyProgress) list = list.Concat(_copyWatcher.Current).ToList();
         bool keysChanged = !list.Select(t => t.Key).SequenceEqual(_transferList.Select(t => t.Key));
         _transferList = list;
         UpdateProcessDropdown();
@@ -3470,6 +3502,7 @@ public partial class MainWindow : Window
             var lead = _transferList[0];
             string title = _transferList.Count > 1 ? $"{_transferList.Count} transfers" : lead.Name;
             string detail = lead.IsDone ? "Done"
+                : lead.Direction == TransferDirection.Copy ? string.Join(" · ", new[] { lead.Speed, lead.TimeLeft }.Where(s => s != null))
                 : lead.Progress is { } p ? $"{Math.Floor(p * 100):0}% · {TransferView.FormatSpeed(lead.BytesPerSecond)}"
                 : TransferView.FormatSpeed(lead.BytesPerSecond);
             list.Add(new NotchActivity(NotchActivity.Transfer, 45, title, detail,
@@ -3522,6 +3555,8 @@ public partial class MainWindow : Window
         {
             case NotchActivity.Call:
                 break; // the call card is already on screen
+            case NotchActivity.Recording:
+                break; // the indicator is already on screen
             case NotchActivity.Bluetooth:
                 break; // the connection card is already on screen
             case NotchActivity.Timer:
@@ -4080,6 +4115,65 @@ public partial class MainWindow : Window
         });
     }
 
+    private bool IsRecordingShown => _recording.Active && (_settingsService?.Current.EnableRecordingIndicator ?? true);
+
+    /// <summary>A song: the notch shows it. Videos and other media keep the notch clear behind a play button.</summary>
+    private bool IsSongPlaying => IsMusicActive && _mediaManager?.CurrentTrack is { } t && !LyricsService.IsVideoTitle(t.Title) && !LyricsService.IsVideoTitle(t.Artist);
+
+    private bool IsOtherMediaActive => IsMusicActive && !IsSongPlaying;
+
+    private void ExpandedActivityDropdown_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _clickOpened = true;
+        _expandedByHover = false;
+        // A panel opened by a click stays a little longer after the pointer leaves, then closes on its own.
+        _autoCollapseTimer.Stop();
+        _autoCollapseTimer.Interval = TimeSpan.FromSeconds(2.5);
+        SwitchCategory(IslandCategory.BackgroundTransfers);
+    }
+    private void ExpandedMediaPlay_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (_isExpanded) SwitchCategory(IslandCategory.MediaPlayback);
+        else ExpandDock(IslandCategory.MediaPlayback, fromHover: false);
+    }
+
+    private void OnRecordingChanged()
+    {
+        _recording = _recordingWatcher.Current;
+        // Pause and Stop are offered only for the Sound Recorder; a screen recording has no buttons here.
+        bool allowActions = _recording.SoundRecorder && !_recording.Screen;
+        CompactRecordingView.SetAllowActions(allowActions);
+        ExpandedRecordingControls.SetAllowActions(allowActions);
+        if (!_recording.Active)
+        {
+            CompactRecordingView.HideActions();
+            ExpandedRecordingControls.HideActions();
+        }
+        SyncRecordingControls();
+        // Hidden from captures while the microphone is in use or a known recorder runs; screenshots of idle screens still show it.
+        WindowHelper.SetExcludedFromCapture(this, _recording.Active);
+        UpdateCompactViewVisibility();
+    }
+
+    /// <summary>The blinking dot with Pause and Stop sits in the expanded notch while a recording runs.</summary>
+    /// <summary>The play button in the expanded clock view opens the media pop-out for other media.</summary>
+    private void SyncMediaPlayButtons()
+    {
+        ExpandedActivityDropdown.Visibility = _isExpanded && _activeCategory == IslandCategory.MediaPlayback ? Visibility.Visible : Visibility.Collapsed;
+        ExpandedMediaPlayButton.Visibility = _isExpanded && _activeCategory == IslandCategory.IdleClockWeather && IsOtherMediaActive
+            ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private void SyncRecordingControls()
+    {
+        SyncMediaPlayButtons();
+        bool show = _isExpanded && _recording.Active && (_settingsService?.Current.EnableRecordingIndicator ?? true);
+        if (!show) ExpandedRecordingControls.HideActions();
+        ExpandedRecordingControls.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnNotificationsChanged()
     {
         Dispatcher.Invoke(() =>
@@ -4116,6 +4210,7 @@ public partial class MainWindow : Window
 
     private void UpdateCompactViewVisibility()
     {
+        SyncRecordingControls();
         if (!HasUpcomingEvent) _isEventHovered = false;
         if (!_notchTimer.IsActive) _isTimerHovered = false;
 
@@ -4165,10 +4260,12 @@ public partial class MainWindow : Window
             _ when _isBluetoothAlertActive => CompactBluetoothCard,
             _ when _isWifiAlertActive && IsWifiActivityActive => CompactWifiView,
             _ when _isNotificationAlertActive && _currentNotification != null => CompactNotificationView,
+            _ when IsRecordingShown => CompactRecordingView,
             _ when IsSplitActive => SplitLeadingMediaView,
             _ when ShowsTimer => CompactTimerView,
             _ when HasUpcomingEvent => CompactCalendarView,
-            _ when IsMusicActive => CompactMediaView,
+            _ when IsSongPlaying => CompactMediaView,
+            _ when IsOtherMediaActive => CompactMediaPlayButton,
             _ when _clipboardFeedbackTimer.IsEnabled => CompactClipboardFeedback,
             _ when HasTransfers => CompactTransferView,
             _ when _shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard => CompactShelfView,
@@ -4181,6 +4278,7 @@ public partial class MainWindow : Window
         }
 
         if (nextView == CompactTimerView) ShowTimerPanel();
+        if (nextView == CompactRecordingView) CompactRecordingView.Show(_recording);
         if (nextView == CompactTransferView) CompactTransferView.ShowCompact(_transferList[0]);
         UpdateActivityDots();
         if (nextView == CompactActivityList) CompactActivityList.Show(_lastActivities);
@@ -4473,11 +4571,7 @@ public partial class MainWindow : Window
             ExpandedLyricsButton.Visibility = hasLyrics ? Visibility.Visible : Visibility.Collapsed;
             bool stripWasVisible = ExpandedLyricStrip.Visibility == Visibility.Visible;
             ExpandedLyricStrip.Visibility = hasLyrics ? Visibility.Visible : Visibility.Collapsed;
-            if (!hasLyrics)
-            {
-                ExpandedLyricCurrent.Text = "";
-                ExpandedLyricNext.Text = "";
-            }
+            if (!hasLyrics) ResetInlineLyrics();
             if (stripWasVisible != hasLyrics && _isExpanded && _activeCategory == IslandCategory.MediaPlayback)
                 ResizeExpandedDock();
             if (!hasLyrics && _activeCategory == IslandCategory.LiveLyrics)
@@ -4586,19 +4680,72 @@ public partial class MainWindow : Window
         }
     }
 
+    private bool _inlineLyricsAActive = true;
+    private string _inlineLyricCurrent = string.Empty;
+    private string _inlineLyricNext = string.Empty;
+
+    /// <summary>
+    /// The music card's two lines roll together: the old pair lifts and fades while the new pair rises into place.
+    /// A line that comes back after a skip back rolls the other way.
+    /// </summary>
+    private void RollInlineLyrics(string current, string next, int newIdx, int oldIdx)
+    {
+        if (current == _inlineLyricCurrent && next == _inlineLyricNext) return;
+        bool first = string.IsNullOrEmpty(_inlineLyricCurrent);
+        _inlineLyricCurrent = current;
+        _inlineLyricNext = next;
+
+        var inPanel = _inlineLyricsAActive ? InlineLyricsB : InlineLyricsA;
+        var outPanel = _inlineLyricsAActive ? InlineLyricsA : InlineLyricsB;
+        var inTrans = _inlineLyricsAActive ? InlineLyricsBTrans : InlineLyricsATrans;
+        var outTrans = _inlineLyricsAActive ? InlineLyricsATrans : InlineLyricsBTrans;
+        var inCurrent = _inlineLyricsAActive ? InlineLyricCurrentB : ExpandedLyricCurrent;
+        var inNext = _inlineLyricsAActive ? InlineLyricNextB : ExpandedLyricNext;
+
+        inCurrent.Text = current;
+        inNext.Text = next;
+
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(first ? 160 : 210);
+        double direction = newIdx >= oldIdx ? 1 : -1;
+        double lift = first ? 0 : 10;
+
+        inPanel.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, duration) { EasingFunction = ease });
+        inTrans.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(direction * lift, 0, duration) { EasingFunction = ease });
+        outPanel.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, duration) { EasingFunction = ease });
+        outTrans.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
+            new System.Windows.Media.Animation.DoubleAnimation(-direction * lift, duration) { EasingFunction = ease });
+
+        _inlineLyricsAActive = !_inlineLyricsAActive;
+    }
+
+    /// <summary>Clears both layers when a song has no lyrics, so the next song starts clean.</summary>
+    private void ResetInlineLyrics()
+    {
+        _inlineLyricsAActive = true;
+        _inlineLyricCurrent = string.Empty;
+        _inlineLyricNext = string.Empty;
+        ExpandedLyricCurrent.Text = string.Empty;
+        ExpandedLyricNext.Text = string.Empty;
+        InlineLyricCurrentB.Text = string.Empty;
+        InlineLyricNextB.Text = string.Empty;
+        InlineLyricsA.BeginAnimation(UIElement.OpacityProperty, null);
+        InlineLyricsB.BeginAnimation(UIElement.OpacityProperty, null);
+        InlineLyricsATrans.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        InlineLyricsBTrans.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, null);
+        InlineLyricsA.Opacity = 1;
+        InlineLyricsB.Opacity = 0;
+        InlineLyricsATrans.Y = 0;
+        InlineLyricsBTrans.Y = 0;
+    }
     private void OnLyricsActiveLineChanged(string prev, string curr, string next, string nextPlusOne, int newIdx, int oldIdx)
     {
         Dispatcher.Invoke(() =>
         {
             string cleanCurr = string.IsNullOrWhiteSpace(curr) ? "♪ Music ♪" : curr;
             // The music card shows the line being sung and the one after it.
-            if (ExpandedLyricCurrent.Text != cleanCurr)
-            {
-                // The new line rises up into place while the old one fades, so the words move with the singing.
-                ExpandedLyricCurrent.Text = cleanCurr;
-                FadeInElement(ExpandedLyricCurrent, 240, 0.35, 7);
-            }
-            ExpandedLyricNext.Text = string.IsNullOrWhiteSpace(next) ? "" : next;
+            RollInlineLyrics(cleanCurr, string.IsNullOrWhiteSpace(next) ? "" : next, newIdx, oldIdx);
 
             if (_activeCategory != IslandCategory.LiveLyrics || ViewLiveLyrics.Visibility != Visibility.Visible || oldIdx == -2)
             {

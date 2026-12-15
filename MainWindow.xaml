@@ -592,6 +592,12 @@
                                                Visibility="Collapsed"
                                                VerticalAlignment="Center"
                                                Margin="10,0,12,0" />
+                <Border x:Name="CompactMediaPlayButton" Width="22" Height="22" CornerRadius="11" Background="{DynamicResource SubtleHoverBrush}"
+                        Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" IsHitTestVisible="False">
+                    <Path Width="8" Height="9" Stretch="Uniform" Fill="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,0"
+                          HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 8,4.5 L 0,9 Z" />
+                </Border>
+                <controls:RecordingControlsView x:Name="CompactRecordingView" Visibility="Collapsed" VerticalAlignment="Center" />
 
                 <!-- 15. Wi-Fi / Mobile Hotspot activity -->
                 <Grid x:Name="CompactWifiView"
@@ -719,13 +725,29 @@
                         <!-- Synced lyric: the line being sung, and the one after it. Tap for all of them. -->
                         <Grid x:Name="ExpandedLyricStrip" Grid.Row="1" Visibility="Collapsed" Margin="52,8,0,0">
                             <!-- Tap the lines for all the lyrics -->
-                            <StackPanel Cursor="Hand" Background="Transparent" MouseLeftButtonUp="ExpandedLyricsButton_Click">
-                                <TextBlock x:Name="ExpandedLyricCurrent" Text="" FontSize="14.5" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock x:Name="ExpandedLyricNext" Text="" FontSize="12"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
-                                           Margin="0,2,0,0" />
-                            </StackPanel>
+                            <Grid Cursor="Hand" Background="Transparent" ClipToBounds="True" MouseLeftButtonUp="ExpandedLyricsButton_Click">
+                                <!-- Two layers take turns: the old pair lifts and fades while the new pair rises into place -->
+                                <StackPanel x:Name="InlineLyricsA">
+                                    <StackPanel.RenderTransform>
+                                        <TranslateTransform x:Name="InlineLyricsATrans" />
+                                    </StackPanel.RenderTransform>
+                                    <TextBlock x:Name="ExpandedLyricCurrent" Text="" FontSize="14.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="ExpandedLyricNext" Text="" FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <StackPanel x:Name="InlineLyricsB" Opacity="0" IsHitTestVisible="False">
+                                    <StackPanel.RenderTransform>
+                                        <TranslateTransform x:Name="InlineLyricsBTrans" />
+                                    </StackPanel.RenderTransform>
+                                    <TextBlock x:Name="InlineLyricCurrentB" Text="" FontSize="14.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="InlineLyricNextB" Text="" FontSize="12"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
                         </Grid>
 
                         <!-- Progress: elapsed, a thin bar, and time remaining -->
@@ -754,6 +776,17 @@
                         </Grid>
 
                         <!-- Controls, centred: previous, play or pause, next -->
+                        <!-- Bottom-right of the card: the background dropdown and the recording dot, in a fixed place -->
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,10,0,0">
+                            <controls:RecordingControlsView x:Name="ExpandedRecordingControls" Margin="0,0,8,0" VerticalAlignment="Center" Visibility="Collapsed" />
+                            <Border x:Name="ExpandedActivityDropdown" Width="24" Height="24" CornerRadius="12" Background="{DynamicResource SubtleHoverBrush}"
+                    Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4" Cursor="Hand"
+                    ToolTip="CPU, GPU, memory and background activity" MouseDown="ExpandedActivityDropdown_MouseDown">
+                <Path Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2.4"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 5,5 L 10,0" />
+            </Border>
+                        </StackPanel>
                         <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
                             <Button x:Name="PreviousButton" Style="{StaticResource WinUI3CircularSubtleButton}"
                                     Width="34" Height="34" ToolTip="Previous" Margin="0,0,14,0" Click="PreviousButton_Click">
@@ -1140,7 +1173,6 @@
 
 
                     <!-- ============================================== -->
-                    <!-- 13. LIVE LYRICS / CAPTIONS (Kinetic Fluid Dual-Layer) -->
                     <!-- ============================================== -->
                     <Grid x:Name="ViewLiveLyrics"
                           Visibility="Collapsed"
@@ -1268,152 +1300,99 @@
                     <Grid x:Name="ViewIdleClockWeather"
                           Visibility="Collapsed"
                           VerticalAlignment="Center"
-                          HorizontalAlignment="Stretch"
                           MinWidth="400"
                           Height="76">
 
                         <!-- Panel 1: Live Clock, Date & Weather Display -->
-                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="20,0,20,0">
+                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="24,0,24,0" HorizontalAlignment="Center">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" MinWidth="44" />
-                                <ColumnDefinition Width="Auto" />
+                                <!-- Clock and controls share one fixed width, so the card's padding is equal on both sides -->
+                                <ColumnDefinition Width="168" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="168" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Left: Time & Date -->
-                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                            <!-- Clock and date: the time is the anchor of the card -->
+                            <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                                    <TextBlock x:Name="IdleClockTimeText"
-                                               Text="5:02"
-                                               FontSize="25"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               VerticalAlignment="Bottom" />
-                                    <TextBlock x:Name="IdleClockAmPmText"
-                                               Text="PM"
-                                               FontSize="11"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               Opacity="0.75"
-                                               Margin="4,0,0,3.5"
-                                               VerticalAlignment="Bottom" />
+                                    <TextBlock x:Name="IdleClockTimeText" Text="5:02" FontSize="28" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" />
+                                    <TextBlock x:Name="IdleClockAmPmText" Text="PM" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.75"
+                                               Margin="5,0,0,5" VerticalAlignment="Bottom" />
                                 </StackPanel>
-                                <TextBlock x:Name="IdleClockDateText"
-                                           Text="Sunday, November 22"
-                                           FontSize="12"
-                                           FontWeight="Normal"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           Opacity="0.85"
-                                           Margin="1,2,0,0" />
+                                <TextBlock x:Name="IdleClockDateText" Text="Sunday, November 22" FontSize="11.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" Margin="1,1,0,0" />
                             </StackPanel>
 
-                            <!-- Subtle Center Divider -->
-                            <Border Grid.Column="1" Width="1" Height="36" Background="#18FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
-
-                            <!-- Right: Weather -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Weather Info (Clicking toggles °C / °F) -->
-                                <Border Cursor="Hand"
-                                        ToolTip="Click to toggle °C / °F"
-                                        Background="Transparent"
-                                        MouseDown="WeatherTempToggle_MouseDown"
-                                        VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <!-- Weather Icon -->
-                                        <Viewbox x:Name="IdleWeatherIconViewbox" Width="30" Height="30" Margin="0,0,10,0" VerticalAlignment="Center">
-                                            <Canvas x:Name="IdleWeatherIconCanvas" Width="24" Height="24">
-                                                <Path x:Name="IdleWeatherIconPath"
-                                                      Fill="#5E5CE6"
-                                                      Data="M 12.3,10.2 C 7.5,10.2 3.6,6.3 3.6,1.5 C 3.6,1.0 3.7,0.5 3.8,0 C 1.5,1.2 0,3.6 0,6.4 C 0,10.5 3.3,13.8 7.4,13.8 C 10.2,13.8 12.6,12.3 13.8,10.0 C 13.3,10.1 12.8,10.2 12.3,10.2 Z" />
-                                            </Canvas>
-                                        </Viewbox>
-
-                                        <!-- Temp & City/Condition -->
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock x:Name="IdleWeatherTempText"
-                                                       Text="25°"
-                                                       FontSize="22"
-                                                       FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,0">
-                                                <TextBlock x:Name="IdleWeatherLocationText"
-                                                           Text="Silchar"
-                                                           FontSize="11.5"
-                                                           FontWeight="Medium"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Opacity="0.85"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock Text=" • "
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Opacity="0.5"
-                                                           VerticalAlignment="Center" />
-                                                <TextBlock x:Name="IdleWeatherConditionText"
-                                                           Text="Clear"
-                                                           FontSize="11.5"
-                                                           FontWeight="Normal"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Opacity="0.85"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
+                            <!-- Weather, centred between the clock and the controls. Click to switch C / F. -->
+                            <Border Grid.Column="1" Cursor="Hand" ToolTip="Click to toggle °C / °F" Background="Transparent"
+                                    MouseDown="WeatherTempToggle_MouseDown" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Viewbox x:Name="IdleWeatherIconViewbox" Width="26" Height="26" Margin="0,0,9,0" VerticalAlignment="Center">
+                                        <Canvas x:Name="IdleWeatherIconCanvas" Width="24" Height="24">
+                                            <Path x:Name="IdleWeatherIconPath"
+                                                  Fill="#5E5CE6"
+                                                  Data="M 12.3,10.2 C 7.5,10.2 3.6,6.3 3.6,1.5 C 3.6,1.0 3.7,0.5 3.8,0 C 1.5,1.2 0,3.6 0,6.4 C 0,10.5 3.3,13.8 7.4,13.8 C 10.2,13.8 12.6,12.3 13.8,10.0 C 13.3,10.1 12.8,10.2 12.3,10.2 Z" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="IdleWeatherTempText" Text="25°" FontSize="20" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
+                                            <TextBlock x:Name="IdleWeatherLocationText" Text="Silchar" FontSize="11" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" />
+                                            <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.5" />
+                                            <TextBlock x:Name="IdleWeatherConditionText" Text="Clear" FontSize="11" FontWeight="Normal"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" />
                                         </StackPanel>
                                     </StackPanel>
-                                </Border>
+                                </StackPanel>
+                            </Border>
 
-                                <!-- Minimal Subtle Gear Button (Hidden; configured via Customizer) -->
-                                <!-- Opens the notch timer -->
-                                <!-- Timer button; while downloads or uploads run it lifts and a small dropdown opens them -->
-                                <StackPanel x:Name="IdleTimerStack" Margin="12,0,0,0" VerticalAlignment="Center">
-                                <Border x:Name="IdleTimerButton"
-                                        Width="30" Height="30"
-                                        CornerRadius="15"
-                                        Background="#22FF9F0A"
-                                        Cursor="Hand"
-                                        ToolTip="Set a timer"
-                                        VerticalAlignment="Center"
-                                        MouseDown="IdleTimerButton_MouseDown">
-                                    <ui:SymbolIcon Symbol="Timer24" FontSize="16" Foreground="#FF9F0A"
-                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                </Border>
-                                <Grid x:Name="IdleProcessDropdown"
-                                      ClipToBounds="True"
-                                      Visibility="Visible"
-                                      Cursor="Hand"
-                                      Background="Transparent"
-                                      ToolTip="Background activity"
-                                      MouseDown="IdleProcessDropdown_MouseDown">
-                                    <Border x:Name="IdleProcessPill"
-                                            Height="15"
-                                            MinWidth="30"
-                                            CornerRadius="7.5"
-                                            Background="Transparent"
-                                            Padding="6,0,6,0"
-                                            HorizontalAlignment="Center"
-                                            VerticalAlignment="Bottom">
-                                        <Path Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
-                                              StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 4.5,4.5 L 9,0" />
+                            <!-- Controls on the right, in a fixed-width rail: nothing moves when one appears or hides -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <StackPanel x:Name="IdleTimerStack" VerticalAlignment="Center">
+                                    <!-- Timer; while downloads or uploads run, the chevron below opens them -->
+                                    <Border x:Name="IdleTimerButton" Width="30" Height="30" CornerRadius="15"
+                                            Background="#22FF9F0A" Cursor="Hand" ToolTip="Set a timer" VerticalAlignment="Center"
+                                            MouseDown="IdleTimerButton_MouseDown">
+                                        <ui:SymbolIcon Symbol="Timer24" FontSize="15" Foreground="#FF9F0A"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                    <Grid x:Name="IdleProcessDropdown" ClipToBounds="True" Visibility="Visible" Cursor="Hand"
+                                          Background="Transparent" ToolTip="Background activity" Margin="0,2,0,0"
+                                          MouseDown="IdleProcessDropdown_MouseDown">
+                                        <Border x:Name="IdleProcessPill" Height="14" MinWidth="30" CornerRadius="7"
+                                                Background="Transparent" Padding="6,0,6,0" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                            <Path Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
+                                                  StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 4.5,4.5 L 9,0" />
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Fixed media slot: the play button for other media. Its space is always kept. -->
+                                <Grid x:Name="IdleMediaSlot" Width="28" Height="28" Margin="8,0,0,0" VerticalAlignment="Center">
+                                    <Border x:Name="ExpandedMediaPlayButton" Width="28" Height="28" CornerRadius="14"
+                                            Background="{DynamicResource SubtleHoverBrush}" Visibility="Hidden" Cursor="Hand"
+                                            ToolTip="Show the media player" MouseDown="ExpandedMediaPlay_MouseDown">
+                                        <Path Width="8" Height="9" Stretch="Uniform" Fill="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,0"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 8,4.5 L 0,9 Z" />
                                     </Border>
                                 </Grid>
-                                </StackPanel>
-                                <Border x:Name="IdleWeatherGearButton"
-                                        Visibility="Collapsed"
-                                        Width="28" Height="28"
-                                        CornerRadius="14"
-                                        Background="#10FFFFFF"
-                                        Cursor="Hand"
-                                        ToolTip="Change Location"
-                                        VerticalAlignment="Center"
-                                        MouseDown="IdleWeatherGearButton_MouseDown">
-                                    <ui:SymbolIcon Symbol="Settings24"
-                                                   FontSize="14"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   Opacity="0.75"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center" />
-                                </Border>
                             </StackPanel>
+
+                            <!-- Kept for the location settings; hidden in this layout -->
+                            <Border x:Name="IdleWeatherGearButton" Grid.Column="2" Visibility="Collapsed" Width="28" Height="28" CornerRadius="14"
+                                    Background="#10FFFFFF" Cursor="Hand" ToolTip="Change Location" VerticalAlignment="Center"
+                                    MouseDown="IdleWeatherGearButton_MouseDown">
+                                <ui:SymbolIcon Symbol="Settings24" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Opacity="0.75" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
                         </Grid>
+
+                        
 
                         <!-- Panel 2: Ultra-Clean Location Edit Capsule -->
                         <Grid x:Name="IdleWeatherSettingsPanel" Visibility="Collapsed" VerticalAlignment="Center" Margin="14,0,14,0">

@@ -7,6 +7,7 @@ public sealed record NotchActivity(string Key, int Priority, string Title, strin
 {
     public const string Call = "call";
     public const string Bluetooth = "bluetooth";
+    public const string Recording = "recording";
     public const string Timer = "timer";
     public const string Notification = "notification";
     public const string Calendar = "calendar";

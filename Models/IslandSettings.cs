@@ -26,6 +26,8 @@ public class IslandSettings
     // Modules
     public bool EnableTimer { get; set; } = true; // on for settings files saved before the timer existed
     public bool EnableTransfers { get; set; } = true; // downloads and uploads
+    public bool EnableFileCopyProgress { get; set; } = true; // Explorer copy and move progress
+    public bool EnableRecordingIndicator { get; set; } = true; // microphone and screen recording
     public bool ShowSystemMonitor { get; set; } = true; // CPU, GPU and memory page in the dropdown
     public bool ShowCpuTemperature { get; set; } = true; // temperature tile on that page
     public bool EnableMediaAndLyrics { get; set; }

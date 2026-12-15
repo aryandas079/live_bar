@@ -23,8 +23,55 @@ public partial class TimerView : UserControl
     public event Action? CancelRequested;
     public event Action? AddMinuteRequested;
     public event Action? MusicRequested;
+    public event Action? PomodoroRequested;
 
-    public TimerView() => InitializeComponent();
+    private readonly NotchStopwatch _stopwatch = new();
+    private bool _stopwatchFrames;
+
+    public TimerView()
+    {
+        InitializeComponent();
+        // The stopwatch is redrawn once per screen frame, so its digits step evenly.
+    }
+
+    private void StopwatchMode_Click(object sender, RoutedEventArgs e)
+    {
+        Presets.Visibility = Visibility.Collapsed;
+        CustomRow.Visibility = Visibility.Collapsed;
+        PomodoroButtonVisibility(Visibility.Collapsed);
+        StopwatchPanel.Visibility = Visibility.Visible;
+        if (!_stopwatchFrames) { System.Windows.Media.CompositionTarget.Rendering += OnStopwatchFrame; _stopwatchFrames = true; }
+        RefreshStopwatch();
+    }
+
+    private void StopwatchBack_Click(object sender, RoutedEventArgs e)
+    {
+        StopwatchPanel.Visibility = Visibility.Collapsed;
+        Presets.Visibility = Visibility.Visible;
+        CustomRow.Visibility = Visibility.Visible;
+        PomodoroButtonVisibility(Visibility.Visible);
+        if (_stopwatchFrames) { System.Windows.Media.CompositionTarget.Rendering -= OnStopwatchFrame; _stopwatchFrames = false; }
+    }
+
+    private void StopwatchToggle_Click(object sender, RoutedEventArgs e)
+    {
+        _stopwatch.Toggle();
+        RefreshStopwatch();
+    }
+
+    private void StopwatchReset_Click(object sender, RoutedEventArgs e)
+    {
+        _stopwatch.Reset();
+        RefreshStopwatch();
+    }
+
+    private void OnStopwatchFrame(object? sender, EventArgs e) => RefreshStopwatch();
+
+    private void RefreshStopwatch()
+    {
+        StopwatchText.Text = NotchStopwatch.Format(_stopwatch.Elapsed);
+        StopwatchToggleButton.Content = _stopwatch.Running ? "Pause" : "Start";
+    }
 
     public void Show(NotchTimer timer, TimerPanel panel, bool musicAvailable)
     {
@@ -104,4 +151,11 @@ public partial class TimerView : UserControl
     private void Cancel_Click(object sender, RoutedEventArgs e) => CancelRequested?.Invoke();
     private void AddMinute_Click(object sender, RoutedEventArgs e) => AddMinuteRequested?.Invoke();
     private void Music_Click(object sender, RoutedEventArgs e) => MusicRequested?.Invoke();
+    private void Pomodoro_Click(object sender, RoutedEventArgs e) => PomodoroRequested?.Invoke();
+
+    private void PomodoroButtonVisibility(Visibility v)
+    {
+        foreach (var b in new[] { PomodoroButton })
+            b.Visibility = v;
+    }
 }

@@ -123,8 +123,24 @@ public static class WindowHelper
     [DllImport("user32.dll")]
     private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
 
-    public static void SetActivationEnabled(Window window, bool enable)
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    private const uint WDA_NONE = 0x00000000;
+    private const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
+    /// <summary>
+    /// Hides the window from screen capture (screen recordings) while excluded, and shows it in captures otherwise.
+    /// The notch still shows on the screen for you. Needs Windows 10 2004 or later.
+    /// </summary>
+    public static void SetExcludedFromCapture(Window window, bool exclude)
     {
+        IntPtr hWnd = new WindowInteropHelper(window).Handle;
+        if (hWnd == IntPtr.Zero) return;
+        SetWindowDisplayAffinity(hWnd, exclude ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
+    }
+
+    public static void SetActivationEnabled(Window window, bool enable)    {
         var helper = new WindowInteropHelper(window);
         IntPtr hWnd = helper.Handle;
         if (hWnd == IntPtr.Zero) return;

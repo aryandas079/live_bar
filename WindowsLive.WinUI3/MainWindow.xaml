@@ -325,6 +325,8 @@
                                 <ToggleSwitch x:Name="ModTimerToggle" Header="Timer" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <ToggleSwitch x:Name="ModTransfersToggle" Header="Downloads &amp; Uploads" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+            <ToggleSwitch x:Name="ModFileCopyToggle" Header="File Copy &amp; Move Progress" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+            <ToggleSwitch x:Name="ModRecordingToggle" Header="Screen &amp; Microphone Indicator" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                     <Button x:Name="ModTransfersInfoButton" Content="i" Width="30" Height="30" Padding="0" CornerRadius="15" VerticalAlignment="Bottom" ToolTipService.ToolTip="What the dropdown shows">
                                         <Button.Flyout>
                                             <Flyout>

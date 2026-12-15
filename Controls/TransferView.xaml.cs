@@ -20,6 +20,7 @@ public partial class TransferView : UserControl
     private static readonly Color DoneColor = Color.FromRgb(0x30, 0xD1, 0x58);
     private static readonly Color DefaultAccent = Color.FromRgb(0x0A, 0x84, 0xFF);
     private const string MonitorKey = "system:monitor";
+    private const string NetworkKey = "system:network";
 
     private static readonly DependencyProperty ShownProgressProperty = DependencyProperty.Register(
         nameof(ShownProgress), typeof(double), typeof(TransferView),
@@ -32,6 +33,9 @@ public partial class TransferView : UserControl
     }
 
     private readonly SystemMonitorView _monitor = new();
+    private readonly NetworkMonitorView _network = new();
+    private NetworkSample? _netStats;
+    private bool _showingNetwork;
     private IReadOnlyList<BackgroundTransfer> _transfers = [];
     private SystemStats? _stats;
     private bool _monitorEnabled = true;
@@ -44,6 +48,7 @@ public partial class TransferView : UserControl
     {
         InitializeComponent();
         MonitorHost.Children.Add(_monitor);
+        NetworkHost.Children.Add(_network);
         Track.SizeChanged += (_, _) => { LayoutFill(); if (_indeterminate == true) StartSweep(); };
     }
 
@@ -82,7 +87,7 @@ public partial class TransferView : UserControl
     }
 
     /// <summary>True while the monitor is the page on show, so the notch can size itself for it.</summary>
-    public bool IsMonitorShown => _showingMonitor;
+    public bool IsMonitorShown => _showingMonitor || _showingNetwork;
 
     /// <summary>The process view. Keeps the page on show while the lists update.</summary>
     public void ShowExpanded(IReadOnlyList<BackgroundTransfer> transfers, SystemStats? stats)
@@ -118,6 +123,13 @@ public partial class TransferView : UserControl
         }
     }
 
+    /// <summary>A new network sample. Redraws only while the network page is on show.</summary>
+    public void UpdateNetwork(NetworkSample? sample)
+    {
+        _netStats = sample;
+        if (_showingNetwork && ExpandedPanel.Visibility == Visibility.Visible) _network.Show(sample);
+    }
+
     /// <summary>A new sample from the system monitor. Redraws only while the monitor is on show.</summary>
     public void UpdateStats(SystemStats? stats)
     {
@@ -128,15 +140,18 @@ public partial class TransferView : UserControl
     #region Pages
 
     /// <summary>The monitor is page 0 when it is on; the transfers follow it in order.</summary>
-    private int Offset => _monitorEnabled ? 1 : 0;
+    private int Offset => _monitorEnabled ? 2 : 0;
 
     private int PageCount => Offset + _transfers.Count;
 
-    private string KeyOf(int page) => _monitorEnabled && page == 0 ? MonitorKey : _transfers[page - Offset].Key;
+    private string KeyOf(int page) => _monitorEnabled && page == 0 ? MonitorKey
+        : _monitorEnabled && page == 1 ? NetworkKey
+        : _transfers[page - Offset].Key;
 
     private int IndexOfSelected()
     {
         if (_monitorEnabled && _selectedKey == MonitorKey) return 0;
+        if (_monitorEnabled && _selectedKey == NetworkKey) return 1;
         for (int i = 0; i < _transfers.Count; i++)
             if (_transfers[i].Key == _selectedKey) return i + Offset;
         return -1;
@@ -145,19 +160,48 @@ public partial class TransferView : UserControl
     private void RenderPage(int index, bool animateBar)
     {
         _showingMonitor = _monitorEnabled && index == 0;
-        if (_showingMonitor)
+        _showingNetwork = _monitorEnabled && index == 1;
+        if (_showingMonitor || _showingNetwork)
         {
             SetCardVisible(false);
-            MonitorHost.Visibility = Visibility.Visible;
+            CopyHost.Visibility = Visibility.Collapsed;
+            MonitorHost.Visibility = _showingMonitor ? Visibility.Visible : Visibility.Collapsed;
+            NetworkHost.Visibility = _showingNetwork ? Visibility.Visible : Visibility.Collapsed;
             BeginAnimation(ShownProgressProperty, null);
             SetIndeterminate(false);
-            _monitor.Show(_stats);
+            if (_showingMonitor) _monitor.Show(_stats);
+            else _network.Show(_netStats);
             return;
         }
 
+        var transfer = _transfers[index - Offset];
         MonitorHost.Visibility = Visibility.Collapsed;
+        NetworkHost.Visibility = Visibility.Collapsed;
+        if (transfer.Direction == TransferDirection.Copy)
+        {
+            SetCardVisible(false);
+            CopyHost.Visibility = Visibility.Visible;
+            BeginAnimation(ShownProgressProperty, null);
+            SetIndeterminate(false);
+            RenderCopy(transfer);
+            return;
+        }
+
+        CopyHost.Visibility = Visibility.Collapsed;
         SetCardVisible(true);
-        Render(_transfers[index - Offset], animateBar);
+        Render(transfer, animateBar);
+    }
+    /// <summary>A copy page: files left, speed and time left, with the progress on the first tile.</summary>
+    private void RenderCopy(BackgroundTransfer transfer)
+    {
+        CopyFilesText.Text = transfer.Name;
+        CopyPercentText.Text = transfer.Progress is { } shown ? $"{Math.Round(shown * 100):0}%" : "";
+        CopySpeedText.Text = transfer.Speed ?? "—";
+        CopyTimeText.Text = transfer.TimeLeft ?? "—";
+
+        double done = Math.Clamp(transfer.Progress ?? 0, 0, 1);
+        CopyDoneColumn.Width = new GridLength(done, GridUnitType.Star);
+        CopyLeftColumn.Width = new GridLength(Math.Max(0.0001, 1 - done), GridUnitType.Star);
     }
 
     private void SetCardVisible(bool visible)
@@ -177,7 +221,9 @@ public partial class TransferView : UserControl
         IconArrow.Stroke = brush;
         IconArrow.Data = Geometry.Parse(transfer.IsDone
             ? "M 0,7 L 4.5,11.5 L 12,3"
-            : transfer.Direction == TransferDirection.Upload
+            : transfer.Direction == TransferDirection.Copy
+                ? "M 0,7 H 12 M 7,2 L 12,7 L 7,12"
+                : transfer.Direction == TransferDirection.Upload
                 ? "M 6,14 V 2 M 1,7 L 6,2 L 11,7 M 0,0 H 12"
                 : "M 6,0 V 12 M 1,7 L 6,12 L 11,7 M 0,14 H 12");
         PercentText.Foreground = brush;
@@ -232,7 +278,7 @@ public partial class TransferView : UserControl
 
         // Snap the bar to the new page instead of gliding from the old one.
         BeginAnimation(ShownProgressProperty, null);
-        ShownProgress = _monitorEnabled && index == 0 ? 0 : _transfers[index - Offset].Progress ?? 0;
+        ShownProgress = index < Offset ? 0 : _transfers[index - Offset].Progress ?? 0;
         RenderPage(index, animateBar: false);
         RenderPaging(index);
 
@@ -329,6 +375,7 @@ public partial class TransferView : UserControl
 
     private static string Describe(BackgroundTransfer t)
     {
+        if (!t.IsDone && t.Detail is { } detail) return detail;
         string source = t.IsNetworkOnly ? "All apps" : t.Source;
         if (t.IsDone) return $"Completed · {FormatBytes(t.Bytes)} · {source}";
         string size = t.Total > 0 ? $"{FormatBytes(t.Bytes)} of {FormatBytes(t.Total)}"

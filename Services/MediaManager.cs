@@ -282,6 +282,7 @@ public class MediaManager
 
     private void SynchronizeTimeline(TimeSpan reportedPosition, DateTimeOffset lastUpdatedTime, TimeSpan duration, bool isPlaying)
     {
+        App.Log($"Timeline: reported={reportedPosition.TotalSeconds:0.000}s age={(DateTimeOffset.UtcNow - lastUpdatedTime).TotalMilliseconds:0}ms playing={isPlaying}");
         _lastReportedPosition = reportedPosition;
         _lastUpdatedTime = lastUpdatedTime;
         _positionStopwatch.Restart();

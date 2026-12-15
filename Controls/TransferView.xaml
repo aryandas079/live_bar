@@ -32,20 +32,20 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Grid Width="20" Height="20" VerticalAlignment="Center">
-                <Ellipse Stroke="#2EFFFFFF" StrokeThickness="2" />
-                <Path x:Name="CompactArc" Stroke="#0A84FF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                <Ellipse Stroke="{DynamicResource SubtleHoverBrush}" StrokeThickness="2" />
+                <Path x:Name="CompactArc" Stroke="{DynamicResource AccentColorBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                       RenderTransformOrigin="0.5,0.5">
                     <Path.RenderTransform>
                         <RotateTransform x:Name="CompactArcSpin" />
                     </Path.RenderTransform>
                 </Path>
-                <Path x:Name="CompactArrow" Width="8" Height="9" Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                <Path x:Name="CompactArrow" Width="8" Height="9" Stretch="Uniform" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.6"
                       StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                       HorizontalAlignment="Center" VerticalAlignment="Center"
                       Data="M 4,0 V 8 M 0.5,4.8 L 4,8.3 L 7.5,4.8" />
             </Grid>
             <TextBlock x:Name="CompactText" Grid.Column="2" Text="0%" MinWidth="34" TextAlignment="Right"
-                       FontSize="14" FontWeight="SemiBold" Foreground="#0A84FF" VerticalAlignment="Center" />
+                       FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" />
         </Grid>
 
         <!-- ============== PROCESS VIEW: one transfer at a time, arrows switch ============== -->
@@ -58,13 +58,13 @@
 
             <Border x:Name="PreviousButton" Style="{StaticResource ArrowButton}" ToolTip="Previous"
                     MouseLeftButtonDown="Arrow_MouseDown" MouseLeftButtonUp="Previous_Click">
-                <Path Width="10" Height="10" Stretch="Uniform" Stroke="White" StrokeThickness="2.1"
+                <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2.1"
                       StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                       HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 9,5 H 1 M 5,1 L 1,5 L 5,9" />
             </Border>
             <Border x:Name="NextButton" Grid.Column="2" Style="{StaticResource ArrowButton}" ToolTip="Next"
                     MouseLeftButtonDown="Arrow_MouseDown" MouseLeftButtonUp="Next_Click">
-                <Path Width="10" Height="10" Stretch="Uniform" Stroke="White" StrokeThickness="2.1"
+                <Path Width="10" Height="10" Stretch="Uniform" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2.1"
                       StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                       HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 1,5 H 9 M 5,1 L 9,5 L 5,9" />
             </Border>
@@ -84,8 +84,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Border x:Name="IconTile" Width="34" Height="34" CornerRadius="10" Background="#260A84FF" VerticalAlignment="Center">
-                    <Path x:Name="IconArrow" Width="12" Height="14" Stretch="Uniform" Stroke="#0A84FF" StrokeThickness="2"
+                <Border x:Name="IconTile" Width="34" Height="34" CornerRadius="10" Background="{DynamicResource SubtleHoverBrush}" VerticalAlignment="Center">
+                    <Path x:Name="IconArrow" Width="12" Height="14" Stretch="Uniform" Stroke="{DynamicResource AccentColorBrush}" StrokeThickness="2"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           HorizontalAlignment="Center" VerticalAlignment="Center"
                           Data="M 6,0 V 12 M 1,7 L 6,12 L 11,7 M 0,14 H 12" />
@@ -93,22 +93,70 @@
 
                 <StackPanel x:Name="NameStack" Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center" Cursor="Hand"
                             Background="Transparent" MouseLeftButtonUp="Name_Click">
-                    <TextBlock x:Name="NameText" Text="file.zip" FontSize="14" FontWeight="SemiBold" Foreground="White"
+                    <TextBlock x:Name="NameText" Text="file.zip" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}"
                                TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="DetailText" Text="12 MB of 40 MB · 3.1 MB/s" FontSize="11.5" Foreground="#A0FFFFFF"
+                    <TextBlock x:Name="DetailText" Text="12 MB of 40 MB · 3.1 MB/s" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}"
                                TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
                 </StackPanel>
 
                 <TextBlock x:Name="PercentText" Grid.Column="2" Text="30%" FontSize="16" FontWeight="SemiBold"
-                           Foreground="#0A84FF" VerticalAlignment="Center" />
+                           Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" />
 
                 <!-- The first page: CPU, GPU, memory and temperature -->
                 <Grid x:Name="MonitorHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Visibility="Collapsed" />
+                <Grid x:Name="NetworkHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Visibility="Collapsed" />
+
+                <!-- A copy page: three tiles in the monitor's style. The first tile's bar is the progress. -->
+                <Grid x:Name="CopyHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" CornerRadius="10" Background="{DynamicResource CardBackgroundBrush}" Padding="12,10,12,12">
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="REMAINING" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock x:Name="CopyPercentText" Grid.Column="1" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource AccentColorBrush}" />
+                            </Grid>
+                            <TextBlock x:Name="CopyFilesText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="NoWrap" Margin="0,4,0,0" />
+                            <Grid Height="4" Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="CopyDoneColumn" Width="*" />
+                                    <ColumnDefinition x:Name="CopyLeftColumn" Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.ColumnSpan="2" CornerRadius="2" Opacity="0.14" Background="{DynamicResource TextPrimaryBrush}" />
+                                <Border Grid.Column="0" CornerRadius="2" Background="{DynamicResource AccentColorBrush}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="2" CornerRadius="10" Background="{DynamicResource CardBackgroundBrush}" Padding="12,10,12,12">
+                        <StackPanel>
+                            <TextBlock Text="SPEED" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="CopySpeedText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="NoWrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Column="4" CornerRadius="10" Background="{DynamicResource CardBackgroundBrush}" Padding="12,10,12,12">
+                        <StackPanel>
+                            <TextBlock Text="TIME LEFT" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock x:Name="CopyTimeText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="NoWrap" Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
                 <!-- Progress bar: the fill glides between updates; with no known size a short bar sweeps across -->
                 <Grid x:Name="Track" Grid.Row="1" Grid.ColumnSpan="3" Height="4" Margin="0,10,0,0" ClipToBounds="True">
-                    <Border CornerRadius="2" Background="#22FFFFFF" />
-                    <Border x:Name="Fill" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="#0A84FF">
+                    <Border CornerRadius="2" Background="{DynamicResource SubtleHoverBrush}" />
+                    <Border x:Name="Fill" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="{DynamicResource AccentColorBrush}">
                         <Border.RenderTransform>
                             <TranslateTransform x:Name="FillSweep" />
                         </Border.RenderTransform>
