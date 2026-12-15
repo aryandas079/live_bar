@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using Windows.Devices.Bluetooth;
@@ -21,23 +20,38 @@ public enum BluetoothDeviceKind
 public class BluetoothDeviceInfo
 {
     public string Id { get; set; } = string.Empty;
-    public string Name { get; set; } = "Audio Device";
+    public string Name { get; set; } = "Bluetooth device";
     public BluetoothDeviceKind DeviceKind { get; set; } = BluetoothDeviceKind.AudioHeadset;
-    public int BatteryPercent { get; set; } = 85;
-    public bool IsConnected { get; set; } = true;
+
+    /// <summary>Null when Windows has no fresh battery reading for the device. The card then shows no battery.</summary>
+    public int? BatteryPercent { get; set; }
+
     public DateTime ConnectedTime { get; set; } = DateTime.Now;
 }
 
 /// <summary>
-/// Monitors Bluetooth device connection and disconnection events using Windows DeviceWatcher APIs.
+/// Reports Bluetooth devices that become connected, using the Windows DeviceWatcher API.
+/// Each connection is reported once, with its battery level when Windows exposes one.
 /// </summary>
 public class BluetoothWatcherService
 {
+    /// <summary>How long to wait for a device to publish its battery level before showing the card without one.</summary>
+    private const int BatteryWaitAttempts = 6;
+    private const int BatteryWaitStepMs = 450;
+
+    /// <summary>The same device often shows up through two endpoints at once; one card covers both.</summary>
+    private static readonly TimeSpan DuplicateWindow = TimeSpan.FromSeconds(12);
+
+    private static readonly Regex NoiseSuffix = new(
+        @"\s*(Avrcp Transport|Hands-Free( HF| AG)?( Audio)?|Stereo|Audio)\s*$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     public event Action<BluetoothDeviceInfo>? DeviceConnected;
-    public event Action<BluetoothDeviceInfo>? DeviceDisconnected;
 
     private DeviceWatcher? _watcher;
     private readonly HashSet<string> _knownConnectedIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTime> _recentAnnouncements = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _announceLock = new();
     private bool _initialEnumerationCompleted = false;
     private readonly Dispatcher _dispatcher;
 
@@ -108,7 +122,7 @@ public class BluetoothWatcherService
     {
         if (!_initialEnumerationCompleted) return;
 
-        // Check if connection status transitioned to connected
+        // Only a change to "connected" is news. A disconnect just forgets the device.
         if (update.Properties.TryGetValue("System.Devices.Aep.IsConnected", out var isConnObj) && isConnObj is bool isConnected)
         {
             if (isConnected)
@@ -120,26 +134,14 @@ public class BluetoothWatcherService
             }
             else
             {
-                if (_knownConnectedIds.Remove(update.Id))
-                {
-                    _dispatcher.Invoke(() =>
-                    {
-                        DeviceDisconnected?.Invoke(new BluetoothDeviceInfo { Id = update.Id });
-                    });
-                }
+                _knownConnectedIds.Remove(update.Id);
             }
         }
     }
 
     private void Watcher_Removed(DeviceWatcher sender, DeviceInformationUpdate update)
     {
-        if (_knownConnectedIds.Remove(update.Id))
-        {
-            _dispatcher.Invoke(() =>
-            {
-                DeviceDisconnected?.Invoke(new BluetoothDeviceInfo { Id = update.Id });
-            });
-        }
+        _knownConnectedIds.Remove(update.Id);
     }
 
     public static BluetoothDeviceKind DetectDeviceKind(string name)
@@ -166,42 +168,64 @@ public class BluetoothWatcherService
         }
 
         string cleanName = CleanDeviceName(name);
-        var kind = DetectDeviceKind(cleanName);
+        if (!ClaimAnnouncement(cleanName)) return;
 
-        // Always query BtBatteryReader first for the most accurate, live battery percentage (e.g. from BTHLE or newest timestamp)
-        int battery = BtBatteryReader.GetBattery(cleanName);
+        // The battery level often arrives a moment after the connection, so the read runs off the UI thread.
+        string id = info.Id;
+        int? fallbackBattery = ReadBatteryProperty(info);
+        _ = Task.Run(() => AnnounceAsync(id, cleanName, fallbackBattery));
+    }
 
-        if (battery <= 0 || battery > 100)
+    private async Task AnnounceAsync(string id, string name, int? fallbackBattery)
+    {
+        int? battery = fallbackBattery;
+        for (int attempt = 0; attempt < BatteryWaitAttempts && battery is null; attempt++)
         {
-            if (info.Properties.TryGetValue("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", out var bVal))
-            {
-                if (bVal is byte bByte) battery = bByte;
-                else if (bVal is int bInt) battery = bInt;
-                else if (bVal is short bShort) battery = bShort;
-            }
-        }
-
-        if (battery <= 0 || battery > 100)
-        {
-            battery = 85;
+            battery = BtBatteryReader.GetBattery(name);
+            if (battery is null) await Task.Delay(BatteryWaitStepMs).ConfigureAwait(false);
         }
 
         var dev = new BluetoothDeviceInfo
         {
-            Id = info.Id,
-            Name = cleanName,
-            DeviceKind = kind,
-            BatteryPercent = Math.Clamp(battery, 1, 100),
-            IsConnected = true,
+            Id = id,
+            Name = name,
+            DeviceKind = DetectDeviceKind(name),
+            BatteryPercent = battery,
             ConnectedTime = DateTime.Now
         };
 
-        App.Log($"Bluetooth device connected: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={dev.BatteryPercent}%");
+        App.Log($"Bluetooth device connected: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={(dev.BatteryPercent is int b ? b + "%" : "not reported")}");
+        _ = _dispatcher.BeginInvoke(new Action(() => DeviceConnected?.Invoke(dev)));
+    }
 
-        _dispatcher.Invoke(() =>
+    private static int? ReadBatteryProperty(DeviceInformation info)
+    {
+        if (info.Properties.TryGetValue("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", out var bVal))
         {
-            DeviceConnected?.Invoke(dev);
-        });
+            int value = bVal switch
+            {
+                byte b => b,
+                int i => i,
+                short s => s,
+                _ => -1
+            };
+            if (value > 0 && value <= 100) return value;
+        }
+        return null;
+    }
+
+    private bool ClaimAnnouncement(string name)
+    {
+        lock (_announceLock)
+        {
+            var now = DateTime.UtcNow;
+            if (_recentAnnouncements.TryGetValue(name, out var last) && now - last < DuplicateWindow)
+            {
+                return false;
+            }
+            _recentAnnouncements[name] = now;
+            return true;
+        }
     }
 
     private async void HandleDeviceConnected(string deviceId)
@@ -217,128 +241,49 @@ public class BluetoothWatcherService
         catch { }
     }
 
-    private static string CleanDeviceName(string raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "Audio device";
-        string cleaned = raw.Replace("Avrcp Transport", "", StringComparison.OrdinalIgnoreCase)
-                            .Replace("Hands-Free", "", StringComparison.OrdinalIgnoreCase)
-                            .Trim();
-        return string.IsNullOrWhiteSpace(cleaned) ? "Audio device" : cleaned;
-    }
-
     /// <summary>
-    /// Plays the authentic smooth connection chime.
+    /// Turns the raw Windows name into the one the user sees: "Buds T110 Hands-Free AG" becomes "Buds T110".
     /// </summary>
-    public static void PlayConnectionChime()
+    internal static string CleanDeviceName(string raw)
     {
-        Task.Run(() =>
+        if (string.IsNullOrWhiteSpace(raw)) return "Bluetooth device";
+        string cleaned = raw.Replace('’', '\'').Trim();
+        string previous;
+        do
         {
-            try
-            {
-                // Generate a gentle, pleasant 2-tone chime (523Hz C5 -> 659Hz E5)
-                byte[] wav = GenerateChimeWav();
-                using var ms = new MemoryStream(wav);
-                using var player = new SoundPlayer(ms);
-                player.PlaySync();
-            }
-            catch
-            {
-                try
-                {
-                    string sysSound = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Windows Hardware Insert.wav");
-                    if (File.Exists(sysSound))
-                    {
-                        using var sp = new SoundPlayer(sysSound);
-                        sp.Play();
-                    }
-                    else
-                    {
-                        SystemSounds.Asterisk.Play();
-                    }
-                }
-                catch { }
-            }
-        });
-    }
+            previous = cleaned;
+            cleaned = NoiseSuffix.Replace(cleaned, string.Empty).Trim();
+        } while (cleaned != previous && cleaned.Length > 0);
 
-    private static byte[] GenerateChimeWav()
-    {
-        int sampleRate = 44100;
-        double durationSeconds = 0.55;
-        int totalSamples = (int)(sampleRate * durationSeconds);
-
-        using var ms = new MemoryStream();
-        using var bw = new BinaryWriter(ms);
-
-        // RIFF header
-        bw.Write("RIFF".ToCharArray());
-        bw.Write(36 + totalSamples * 2);
-        bw.Write("WAVE".ToCharArray());
-        bw.Write("fmt ".ToCharArray());
-        bw.Write(16); // subchunk1 size (16 for PCM)
-        bw.Write((short)1); // PCM
-        bw.Write((short)1); // mono
-        bw.Write(sampleRate);
-        bw.Write(sampleRate * 2); // byte rate
-        bw.Write((short)2); // block align
-        bw.Write((short)16); // bits per sample
-        bw.Write("data".ToCharArray());
-        bw.Write(totalSamples * 2);
-
-        // Generate smooth 2-tone melodic chime: C5 (523.25Hz) followed by E5 (659.25Hz)
-        int tone1Samples = (int)(sampleRate * 0.18);
-        for (int i = 0; i < totalSamples; i++)
-        {
-            double t = (double)i / sampleRate;
-            double sampleValue = 0;
-
-            if (i < tone1Samples)
-            {
-                // First ding: 523.25 Hz with fast attack and exponential decay
-                double env = Math.Exp(-12.0 * t);
-                sampleValue = Math.Sin(2.0 * Math.PI * 523.25 * t) * env;
-            }
-            else
-            {
-                // Second high chime: 659.25 Hz with rich overtone and smooth ringing decay
-                double t2 = (double)(i - tone1Samples) / sampleRate;
-                double env = Math.Exp(-6.5 * t2);
-                sampleValue = (Math.Sin(2.0 * Math.PI * 659.25 * t2) * 0.85 +
-                               Math.Sin(2.0 * Math.PI * 1318.5 * t2) * 0.25) * env;
-            }
-
-            short pcm = (short)(sampleValue * 14000.0);
-            bw.Write(pcm);
-        }
-
-        bw.Flush();
-        return ms.ToArray();
+        return string.IsNullOrWhiteSpace(cleaned) ? "Bluetooth device" : cleaned;
     }
 
     /// <summary>
     /// For instant testing / debugging: simulates a Bluetooth connection event.
+    /// Pass no battery to show the card without a battery reading.
     /// </summary>
     public void SimulateConnection(string name = "Buds T110", int? battery = null)
     {
-        int batteryLevel = battery ?? BtBatteryReader.GetBattery(name);
-        if (batteryLevel <= 0 || batteryLevel > 100) batteryLevel = 85;
-
         var dev = new BluetoothDeviceInfo
         {
             Id = "simulated_" + Guid.NewGuid().ToString("N"),
             Name = name,
             DeviceKind = DetectDeviceKind(name),
-            BatteryPercent = batteryLevel,
-            IsConnected = true,
+            BatteryPercent = battery is int b && b > 0 && b <= 100 ? b : null,
             ConnectedTime = DateTime.Now
         };
-        App.Log($"SimulateConnection: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={dev.BatteryPercent}%");
+        App.Log($"SimulateConnection: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={(dev.BatteryPercent is int v ? v + "%" : "not reported")}");
         DeviceConnected?.Invoke(dev);
     }
 }
 
 internal static class BtBatteryReader
 {
+    /// <summary>
+    /// A reading older than this is ignored. Windows keeps the last value a headset reported, which can be days old.
+    /// </summary>
+    private static readonly TimeSpan MaxReadingAge = TimeSpan.FromHours(6);
+
     [StructLayout(LayoutKind.Sequential)]
     private struct PROPERTYKEY
     {
@@ -385,7 +330,8 @@ internal static class BtBatteryReader
     private static readonly PROPERTYKEY BatteryPropertyKey = new(new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), 2);
     private static readonly PROPERTYKEY BatteryTimestampKey = new(new Guid("104EA319-6EE2-4701-BD47-8DDBF425BBE5"), 7);
 
-    public static int GetBattery(string searchPattern)
+    /// <summary>The battery level of the device whose name matches, or null when there is no fresh reading.</summary>
+    public static int? GetBattery(string searchPattern)
     {
         try
         {
@@ -465,6 +411,10 @@ internal static class BtBatteryReader
                                             }
                                         }
 
+                                        // A stale reading is worse than none: skip it when the device last reported long ago.
+                                        bool stale = updateTime != DateTime.MinValue && DateTime.UtcNow - updateTime > MaxReadingAge;
+                                        if (stale) continue;
+
                                         // Choose the freshest timestamp or initial valid value
                                         if (updateTime > bestTime || bestBattery == -1)
                                         {
@@ -487,12 +437,12 @@ internal static class BtBatteryReader
                 }
             }
 
-            return bestBattery;
+            return bestBattery > 0 ? bestBattery : null;
         }
         catch (Exception ex)
         {
             App.Log($"BtBatteryReader error: {ex.Message}");
-            return -1;
+            return null;
         }
     }
 

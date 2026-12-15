@@ -312,6 +312,127 @@ static class Program
             Check(!Get<bool>("_isNotificationAlertActive") && !Get<bool>("_isExpanded"), "Dismiss closes the card");
             Save(s => s.EnableNotifications = false);
 
+            // Incoming call card: a ringing call from any app
+            Save(s => { s.EnableNotifications = true; s.IsNotchAttachedMode = true; s.CompactWidth = 160; s.CompactHeight = 36; });
+            var callCard = Get<FrameworkElement>("CompactCallView");
+            var callSurface = Get<FrameworkElement>("IslandContainer");
+            Call("OnNotificationReceived", new IslandNotification { AppName = "Phone Link", Title = "Home Landline", Message = "Incoming Call" });
+            Layout(); Pump(600); Layout();
+            Check(Visible("CompactCallView") && !Visible("CompactNotificationView"),
+                "A ringing call from another app shows the call card instead of a notification");
+            Check(callSurface.ActualWidth >= callCard.ActualWidth + 20 && callSurface.ActualHeight >= callCard.ActualHeight,
+                $"The call card fits inside the notch ({callSurface.ActualWidth:0}x{callSurface.ActualHeight:0})");
+            Capture("notification-call");
+            Call("OnNotificationsChanged"); Layout();
+            Check(!Visible("CompactCallView"), "The call card leaves when Windows no longer lists the call");
+            Save(s => s.EnableNotifications = false);
+            Check(!Visible("CompactCallView"), "Turning notifications off removes the call card");
+            Save(s => s.EnableNotifications = true);
+
+            // Several activities at once: the dots and the activity list
+            Save(s => { s.EnableNotifications = true; s.IsNotchAttachedMode = true; s.CompactWidth = 160; s.CompactHeight = 36; });
+            var timerForList = Get<NotchTimer>("_notchTimer");
+            timerForList.Start(TimeSpan.FromMinutes(5));
+            Call("OnNotificationReceived", new IslandNotification { AppName = "WhatsApp", Title = "Amelie", Message = "Are you free later?" });
+            Get<DispatcherTimer>("_notificationAlertTimer").Stop();
+            Collapse(); Layout(); Pump(400); Layout();
+            Check(Visible("ActivityDots"), "Two running activities show a dot for the other one");
+            Call("ActivityDots_Click", null, new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonUpEvent });
+            Layout(); Pump(300); Layout();
+            var rowsHost = (System.Windows.Controls.StackPanel)((System.Windows.Controls.UserControl)Get<UIElement>("CompactActivityList")).Content;
+            Check(Visible("CompactActivityList") && rowsHost.Children.Count >= 2, $"Tapping the dots lists every running activity ({rowsHost.Children.Count} rows)");
+            Capture("notification-activity-list");
+            Call("OnActivityChosen", NotchActivity.Timer); Layout();
+            Check(!Visible("CompactActivityList"), "Choosing a row opens its activity and closes the list");
+            timerForList.Cancel();
+            Call("OnNotificationsChanged"); Layout();
+            Save(s => s.EnableNotifications = false);
+
+            // Lyric lookup names: Apple Music's artist and title fields
+            var cleanArtistFn = typeof(LyricsService).GetMethod("CleanArtistName", BindingFlags.NonPublic | BindingFlags.Static)!;
+            var cleanTitleFn = typeof(LyricsService).GetMethod("CleanTrackTitle", BindingFlags.NonPublic | BindingFlags.Static)!;
+            string appleArtist = (string)cleanArtistFn.Invoke(null, new object[] { "JENNIE \u2014 Power Trip (from GTAVI: The Album) - Single" })!;
+            string appleTitle = (string)cleanTitleFn.Invoke(null, new object[] { "Power Trip (from GTAVI: The Album)" })!;
+            Check(appleArtist == "JENNIE" && appleTitle == "Power Trip", $"Apple Music names are cleaned for lookup: '{appleArtist}' / '{appleTitle}'");
+            string webTitle = (string)cleanTitleFn.Invoke(null, new object[] { "Midnight Neon Drive | Spotify" })!;
+            string topicArtist = (string)cleanArtistFn.Invoke(null, new object[] { "Post Malone - Topic" })!;
+            Check(webTitle == "Midnight Neon Drive" && topicArtist == "Post Malone", "Web player suffixes are cleaned for lookup");
+
+            // Real lookups for songs that used to come back empty (needs the network; skipped when offline)
+            var lyricsLive = Get<LyricsService>("_lyricsService");
+            var currentField = typeof(LyricsService).GetField("_currentLyrics", BindingFlags.NonPublic | BindingFlags.Instance)!;
+            foreach (var (la, lt, ld, lk) in new[] {
+                ("Taylor Swift \u2014 Speak Now (Taylor's Version)", "Mine (Taylor's Version)", 231, true),
+                ("Taylor Swift", "Mine (Taylor's Version)", 232, true),
+                ("JENNIE \u2014 Power Trip (from GTAVI: The Album) - Single", "Power Trip (from GTAVI: The Album)", 0, false),
+                ("", "Taylor Swift - Love Story", 0, false),
+                ("Taylor Swift - Topic", "Mine (Taylor's Version)", 0, false) })
+            {
+                lyricsLive.LoadTrack(la, lt, TimeSpan.FromSeconds(ld), true, false, lk);
+                Pump(9000);
+                var got = currentField.GetValue(lyricsLive) as ParsedLyrics;
+                Check(got != null && got.Lines.Count > 5, $"Lyrics are found for '{la}' / '{lt}' ({got?.Lines.Count ?? 0} lines)");
+            }
+
+            // Lyrics are for audio only: video titles get none
+            Check(LyricsService.IsVideoTitle("Taylor Swift - Mine (Official Music Video)") && LyricsService.IsVideoTitle("Song [MV]") && LyricsService.IsVideoTitle("Song (Lyric Video)"), "Music videos and lyric videos are recognised as video");
+            Check(!LyricsService.IsVideoTitle("Mine (Taylor's Version)") && !LyricsService.IsVideoTitle("Power Trip (from GTAVI: The Album)"), "Audio titles are not treated as video");
+            lyricsLive.LoadTrack("Taylor Swift", "Mine (Official Music Video)", TimeSpan.FromSeconds(231), true, false, true);
+            Pump(300);
+            Check(currentField.GetValue(lyricsLive) == null, "A video title shows no lyrics");
+            lyricsLive.LoadTrack("Taylor Swift", "As If It's Your Last", TimeSpan.FromSeconds(260), true, false, true, "Music Video");
+            Pump(9000);
+            Check(currentField.GetValue(lyricsLive) == null, "A video version (no video title, different length) shows no lyrics");
+
+            // Browser tracks: lyrics only on an exact artist, song and length match
+            lyricsLive.LoadTrack("Taylor Swift", "Mine (Taylor's Version)", TimeSpan.Zero, true, false, false, "", true);
+            Pump(6000);
+            Check(currentField.GetValue(lyricsLive) == null, "A browser track with no known length shows no lyrics");
+            lyricsLive.LoadTrack("Taylor Swift", "Mine (Taylor's Version)", TimeSpan.FromSeconds(232), true, false, true, "", true);
+            Pump(6000);
+            Check(currentField.GetValue(lyricsLive) is ParsedLyrics { Lines.Count: > 5 }, "A browser track with an exact match shows its lyrics");
+
+            // A new song never shows the previous song's lyric while its own lyrics load
+            lyricsLive.SetCustomLyrics("Old Artist", "Old Song", "[00:00.00]Previous song line\n[00:30.00]Another previous line");
+            lyricsLive.LoadTrack("Some Browser", "Next Song", TimeSpan.Zero, true, false, false, "", true);
+            Pump(300);
+            Check(currentField.GetValue(lyricsLive) == null && string.IsNullOrEmpty(Get<System.Windows.Controls.TextBlock>("ExpandedLyricCurrent").Text), "The previous song's lyric is cleared when a new song starts");
+
+            // A browser track whose artist is written differently from the lyric database still matches on length
+            lyricsLive.LoadTrack("i-dle", "Queencard", TimeSpan.FromSeconds(160), true, false, true, "I feel", true);
+            Pump(6000);
+            Check(currentField.GetValue(lyricsLive) is ParsedLyrics { Lines.Count: > 5 }, "A browser track 'i-dle - Queencard' shows its lyrics");
+
+            // Music card: progress, transport and synced lyrics
+            Save(s => { s.EnableMediaAndLyrics = true; s.AutoExpandOnHover = true; s.IsNotchAttachedMode = true; s.CompactWidth = 160; s.CompactHeight = 36; });
+            var mediaForCard = Get<MediaManager>("_mediaManager");
+            mediaForCard.SimulateTrack("Post Malone", "Midnight Neon Drive", TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(200), "Spotify");
+            Pump(3000); // let the background lyric lookup finish first, so it cannot replace the lyrics set below
+            var lyricsForCard = Get<LyricsService>("_lyricsService");
+            lyricsForCard.SetCustomLyrics("Post Malone", "Midnight Neon Drive", "[00:00.00]First line of the song\n[00:20.00]The line that follows\n[00:40.00]Last line here");
+            Pump(400);
+            Expand(IslandCategory.MediaPlayback); Layout(); Pump(400); Layout();
+            Call("UpdateMediaProgress"); Layout();
+            var mediaCurrent = Get<System.Windows.Controls.TextBlock>("ExpandedLyricCurrent");
+            Check(Visible("ExpandedLyricStrip") && mediaCurrent.Text == "The line that follows", $"The music card shows the line being sung: '{mediaCurrent.Text}'");
+            Check(Get<System.Windows.Controls.TextBlock>("ExpandedLyricNext").Text == "Last line here", "The music card shows the next line");
+            Check(Get<System.Windows.Controls.TextBlock>("ExpandedElapsedText").Text == "0:25" && Get<System.Windows.Controls.TextBlock>("ExpandedRemainingText").Text == "-2:55",
+                $"Elapsed and remaining time are shown ({Get<System.Windows.Controls.TextBlock>("ExpandedElapsedText").Text} / {Get<System.Windows.Controls.TextBlock>("ExpandedRemainingText").Text})");
+            Capture("notification-media");
+            bool wasPlaying = mediaForCard.CurrentTrack.IsPlaying;
+            Get<System.Windows.Controls.Button>("PlayPauseButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(200);
+            Check(mediaForCard.CurrentTrack.IsPlaying != wasPlaying, "The play button toggles playback");
+            string titleBefore = mediaForCard.CurrentTrack.Title;
+            Get<System.Windows.Controls.Button>("NextButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(200);
+            Check(mediaForCard.CurrentTrack.Title != titleBefore, "The next button changes the track");
+            Get<System.Windows.Controls.Button>("PreviousButton").RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Pump(200);
+            Check(mediaForCard.CurrentTrack.Title == titleBefore, "The previous button goes back to the track");
+            Collapse(); Layout();
+            Save(s => s.EnableMediaAndLyrics = false);
+
             Save(s => s.EnableBatteryAndPower = true);
             Call("ShowBatteryAlert", BatteryAlertType.Charging);
             Check(Visible("CompactChargingView"), "Battery alerts appear when enabled");
@@ -319,9 +440,9 @@ static class Program
             Check(!Visible("CompactChargingView") && !Visible("CompactChargingPill"), "Battery disable clears the alert and persistent pill");
             Save(s => s.EnableBluetooth = true);
             Get<BluetoothWatcherService>("_bluetoothService").SimulateConnection("Test headphones",85);
-            Check(Visible("CompactBluetoothView"), "Bluetooth shows connection alerts");
+            Check(Visible("CompactBluetoothCard"), "Bluetooth shows connection alerts");
             Save(s => s.EnableBluetooth = false);
-            Check(!Visible("CompactBluetoothView"), "Bluetooth disable clears an active alert");
+            Check(!Visible("CompactBluetoothCard"), "Bluetooth disable clears an active alert");
 
             Call("OnWifiActivityStateChanged", new WifiActivityState(true,false,"Test Wi-Fi",null,0));
             Save(s => s.EnableWifi = true);
@@ -340,9 +461,9 @@ static class Program
             Save(s => s.EnableNotifications = false);
             Check(!Get<bool>("_isExpanded") && !Get<bool>("_isNotificationAlertActive"), "Notifications disable closes the active banner");
             Save(s => s.EnableNotifications = true);
-            Call("OnNotificationReceived", new IslandNotification { AppName="WhatsApp",Title="Amelie",Message="Incoming voice call" });
+            Call("OnNotificationReceived", new IslandNotification { AppName="WhatsApp",Title="Amelie",Message="Hello, are you free later?" });
             Check(Get<bool>("_isNotificationAlertActive") && Visible("ViewAppNotification"),
-                "A ringing call notification shows as an ordinary notification");
+                "An ordinary message shows as a notification card");
             Save(s => s.EnableNotifications = false);
 
             var calendar = Get<CalendarWatcher>("_calendar");
@@ -418,7 +539,7 @@ static class Program
             Save(s => s.EnableBluetooth = true);
             Get<BluetoothWatcherService>("_bluetoothService").SimulateConnection("Long headphones device name that needs extra room",85);
             Layout();
-            Check(surface.Width >= Get<FrameworkElement>("CompactBluetoothView").DesiredSize.Width + 24,
+            Check(surface.Width >= Get<FrameworkElement>("CompactBluetoothCard").DesiredSize.Width + 24,
                 "Compact Bluetooth popup fits its measured text at the minimum width setting");
             Save(s => s.EnableBluetooth = false);
             Console.WriteLine($"{checks} notch settings checks passed (isolated settings, startup stub and deterministic weather HTTP).");

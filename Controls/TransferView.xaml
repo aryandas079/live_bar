@@ -1,0 +1,123 @@
+<UserControl x:Class="WindowsLive.Controls.TransferView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             VerticalAlignment="Center"
+             Background="Transparent"
+             FontFamily="Segoe UI Variable Display, Segoe UI"
+             TextOptions.TextFormattingMode="Display">
+    <UserControl.Resources>
+        <Style x:Key="ArrowButton" TargetType="Border">
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="CornerRadius" Value="13" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#33FFFFFF" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <!-- ============== COMPACT: a ring with an arrow, and the percent ============== -->
+        <Grid x:Name="CompactPanel" Visibility="Collapsed" Height="26">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="44" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid Width="20" Height="20" VerticalAlignment="Center">
+                <Ellipse Stroke="#2EFFFFFF" StrokeThickness="2" />
+                <Path x:Name="CompactArc" Stroke="#0A84FF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      RenderTransformOrigin="0.5,0.5">
+                    <Path.RenderTransform>
+                        <RotateTransform x:Name="CompactArcSpin" />
+                    </Path.RenderTransform>
+                </Path>
+                <Path x:Name="CompactArrow" Width="8" Height="9" Stretch="Uniform" Stroke="White" StrokeThickness="1.6"
+                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="M 4,0 V 8 M 0.5,4.8 L 4,8.3 L 7.5,4.8" />
+            </Grid>
+            <TextBlock x:Name="CompactText" Grid.Column="2" Text="0%" MinWidth="34" TextAlignment="Right"
+                       FontSize="14" FontWeight="SemiBold" Foreground="#0A84FF" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- ============== PROCESS VIEW: one transfer at a time, arrows switch ============== -->
+        <Grid x:Name="ExpandedPanel" Visibility="Collapsed" Width="392" Margin="0,2,0,2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Border x:Name="PreviousButton" Style="{StaticResource ArrowButton}" ToolTip="Previous"
+                    MouseLeftButtonDown="Arrow_MouseDown" MouseLeftButtonUp="Previous_Click">
+                <Path Width="10" Height="10" Stretch="Uniform" Stroke="White" StrokeThickness="2.1"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 9,5 H 1 M 5,1 L 1,5 L 5,9" />
+            </Border>
+            <Border x:Name="NextButton" Grid.Column="2" Style="{StaticResource ArrowButton}" ToolTip="Next"
+                    MouseLeftButtonDown="Arrow_MouseDown" MouseLeftButtonUp="Next_Click">
+                <Path Width="10" Height="10" Stretch="Uniform" Stroke="White" StrokeThickness="2.1"
+                      StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 1,5 H 9 M 5,1 L 9,5 L 5,9" />
+            </Border>
+
+            <Grid x:Name="Card" Grid.Column="1" Margin="10,0,10,0" Background="Transparent">
+                <Grid.RenderTransform>
+                    <TranslateTransform x:Name="CardSlide" />
+                </Grid.RenderTransform>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Border x:Name="IconTile" Width="34" Height="34" CornerRadius="10" Background="#260A84FF" VerticalAlignment="Center">
+                    <Path x:Name="IconArrow" Width="12" Height="14" Stretch="Uniform" Stroke="#0A84FF" StrokeThickness="2"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Data="M 6,0 V 12 M 1,7 L 6,12 L 11,7 M 0,14 H 12" />
+                </Border>
+
+                <StackPanel x:Name="NameStack" Grid.Column="1" Margin="11,0,10,0" VerticalAlignment="Center" Cursor="Hand"
+                            Background="Transparent" MouseLeftButtonUp="Name_Click">
+                    <TextBlock x:Name="NameText" Text="file.zip" FontSize="14" FontWeight="SemiBold" Foreground="White"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="DetailText" Text="12 MB of 40 MB · 3.1 MB/s" FontSize="11.5" Foreground="#A0FFFFFF"
+                               TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                </StackPanel>
+
+                <TextBlock x:Name="PercentText" Grid.Column="2" Text="30%" FontSize="16" FontWeight="SemiBold"
+                           Foreground="#0A84FF" VerticalAlignment="Center" />
+
+                <!-- The first page: CPU, GPU, memory and temperature -->
+                <Grid x:Name="MonitorHost" Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="3" Visibility="Collapsed" />
+
+                <!-- Progress bar: the fill glides between updates; with no known size a short bar sweeps across -->
+                <Grid x:Name="Track" Grid.Row="1" Grid.ColumnSpan="3" Height="4" Margin="0,10,0,0" ClipToBounds="True">
+                    <Border CornerRadius="2" Background="#22FFFFFF" />
+                    <Border x:Name="Fill" CornerRadius="2" HorizontalAlignment="Left" Width="0" Background="#0A84FF">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="FillSweep" />
+                        </Border.RenderTransform>
+                    </Border>
+                </Grid>
+
+                <StackPanel x:Name="PageDots" Grid.Row="2" Grid.ColumnSpan="3" Orientation="Horizontal"
+                            HorizontalAlignment="Center" Margin="0,7,0,0" />
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

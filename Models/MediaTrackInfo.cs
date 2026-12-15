@@ -13,6 +13,7 @@ public class MediaTrackInfo
     public bool IsPlaying { get; set; }
     public TimeSpan Position { get; set; } = TimeSpan.Zero;
     public TimeSpan Duration { get; set; } = TimeSpan.FromMinutes(3);
+    public bool DurationKnown { get; set; } = true;
     public bool HasMedia { get; set; } = false;
     public bool IsBrowser { get; set; } = false;
 

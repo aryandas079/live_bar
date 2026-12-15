@@ -111,22 +111,20 @@
                                Foreground="{DynamicResource TextSecondaryBrush}"
                                VerticalAlignment="Center" />
 
-                    <!-- Green Charging Pill next to clock when plugged in -->
+                    <!-- Charging pill beside the clock: a soft tint, a bolt and the percentage -->
                     <Border x:Name="CompactChargingPill"
                             Grid.Column="3"
                             Visibility="Collapsed"
-                            Background="#1A30D158"
-                            BorderBrush="#4030D158"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="5,1.5,5,1.5"
+                            Background="#2430D158"
+                            CornerRadius="9"
+                            Padding="6,2,7,2"
                             Margin="6,0,0,0"
                             VerticalAlignment="Center"
                             Cursor="Hand"
                             MouseDown="CompactChargingPill_MouseDown">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Flash24" FontSize="10" Foreground="#30D158" Margin="0,0,2.5,0" VerticalAlignment="Center" />
-                            <TextBlock x:Name="CompactBatteryPercentText" Text="85%" FontSize="11" FontWeight="SemiBold" Foreground="#30D158" VerticalAlignment="Center" />
+                            <ui:SymbolIcon Symbol="Flash24" FontSize="10" Foreground="#30D158" Margin="0,0,3,0" VerticalAlignment="Center" />
+                            <TextBlock x:Name="CompactBatteryPercentText" Text="85%" FontSize="11.5" FontWeight="SemiBold" Foreground="#30D158" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
 
@@ -223,11 +221,11 @@
                     </StackPanel>
                 </Grid>
 
-                <!-- 3. Charging & Battery Alerts: Matches Image ("Low Battery", "Unplugged", "Power Saver", "Charging") -->
+                <!-- 3. Charging & Battery Alerts: a label, the level, and a slim capsule that fills to the level -->
                 <Grid x:Name="CompactChargingView"
                       Visibility="Collapsed"
                       VerticalAlignment="Center"
-                      Margin="12,0,14,0"
+                      Margin="14,0,14,0"
                       Background="Transparent"
                       Cursor="Hand"
                       MouseDown="CompactChargingView_MouseDown">
@@ -237,54 +235,40 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left: Alert Title (e.g. "Low Battery", "Charging", "Unplugged", "Power Saver") in clean bold font -->
                     <TextBlock x:Name="CompactBatteryAlertTitle"
                                Grid.Column="0"
-                               Text="Low Battery"
-                               FontSize="15"
-                               FontWeight="Bold"
-                               Foreground="#FFFFFF"
-                               VerticalAlignment="Center"
-                               Margin="2,0,0,0" />
+                               Text="Charging"
+                               FontSize="12.5"
+                               FontWeight="Medium"
+                               Foreground="#B3FFFFFF"
+                               VerticalAlignment="Center" />
 
-                    <!-- Center: Spacious camera notch gap -->
-                    <Grid Grid.Column="1" />
-
-                    <!-- Right: Percentage & Apple-Style Clean Battery Capsule -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="CompactChargingText"
                                    Text="20%"
-                                   FontSize="16"
+                                   FontSize="14"
                                    FontWeight="SemiBold"
-                                   Foreground="#FF453A"
-                                   Margin="0,0,8,0"
+                                   Foreground="#30D158"
+                                   Margin="0,0,9,0"
                                    VerticalAlignment="Center" />
 
-                        <!-- Apple Battery Icon matching Image -->
                         <Grid VerticalAlignment="Center">
-                            <!-- Unfilled / Background Capsule -->
                             <Border x:Name="CompactChargingBatteryBack"
-                                    Width="33" Height="16"
-                                    CornerRadius="4.5"
-                                    Background="#351616"
-                                    BorderBrush="#502424"
-                                    BorderThickness="1"
+                                    Width="35" Height="14"
+                                    CornerRadius="7"
+                                    Background="#26FFFFFF"
+                                    BorderThickness="0"
                                     ClipToBounds="True">
-                                <!-- Filled Level -->
                                 <Border x:Name="CompactChargingBatteryFill"
-                                        Width="20" Height="14"
-                                        CornerRadius="3.5"
-                                        Background="#FF453A"
+                                        Width="20" Height="10"
+                                        CornerRadius="5"
+                                        Margin="2,0,0,0"
+                                        Background="#30D158"
                                         HorizontalAlignment="Left" />
                             </Border>
-                            <!-- Battery Terminal Cap / Nub -->
                             <Border x:Name="CompactChargingBatteryCap"
-                                    Width="2.5" Height="6"
-                                    CornerRadius="0,1.5,1.5,0"
-                                    Background="#502424"
-                                    HorizontalAlignment="Right"
-                                    Margin="0,0,-3,0"
-                                    VerticalAlignment="Center" />
+                                    Visibility="Collapsed"
+                                    Width="0" Height="0" />
                         </Grid>
                     </StackPanel>
                 </Grid>
@@ -456,11 +440,20 @@
                                Margin="0,0,2,0" />
                 </Grid>
 
+                <!-- Incoming call from any app: caller, source, Accept and Decline -->
+                <controls:CallCardView x:Name="CompactCallView" Visibility="Collapsed" />
+
+                <!-- Every running activity, one row each; tapping a row opens it -->
+                <controls:ActivityListView x:Name="CompactActivityList" Visibility="Collapsed" />
+
                 <!-- Built-in timer: setup, countdown and finished states -->
                 <controls:TimerView x:Name="CompactTimerView" Visibility="Collapsed" />
 
                 <!-- Upcoming calendar event -->
                 <controls:CalendarEventView x:Name="CompactCalendarView" Visibility="Collapsed" />
+
+                <!-- Downloads and uploads: a progress ring and the percent -->
+                <controls:TransferView x:Name="CompactTransferView" Visibility="Collapsed" />
 
                 <!-- 9. Split Leading Bubble: Compact Music View (Shown when Timer + Music are both active) -->
                 <!-- Shows rounded album artwork on the left and live pulsing equalizer on the right -->
@@ -594,71 +587,11 @@
                                Margin="0,0,4,0" />
                 </Grid>
 
-                <!-- 14. Bluetooth Device Connection Glimpse Mode (Matches media_1794688252060_17c6c32a.png) -->
-                <Grid x:Name="CompactBluetoothView"
-                      Visibility="Collapsed"
-                      VerticalAlignment="Center"
-                      Margin="10,0,12,0"
-                      Background="Transparent"
-                      Cursor="Hand"
-                      MouseDown="CompactBluetoothView_MouseDown">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Left: Bluetooth / Mobile / Headphone Device Icon + Connected Device Name -->
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Image x:Name="CompactBluetoothIcon"
-                               Source="pack://application:,,,/Resources/bluetooth_logo.png"
-                               Width="18" Height="18"
-                               VerticalAlignment="Center"
-                               Margin="0,0,7,0"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-                        <TextBlock x:Name="CompactBluetoothDeviceName"
-                                   Text=""
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <!-- Center Gap -->
-                    <Grid Grid.Column="1" />
-
-                    <!-- Right: Battery Cell Indicator (Percentage + Battery Cell Icon) -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,2,0">
-                        <TextBlock x:Name="CompactBluetoothBatteryPercentText"
-                                   Text="100%"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="#30D158"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,5,0" />
-                        <!-- Battery Cell Shell -->
-                        <Border Width="22" Height="11.5"
-                                CornerRadius="3"
-                                BorderBrush="#7C7C80"
-                                BorderThickness="1.2"
-                                Background="Transparent"
-                                VerticalAlignment="Center">
-                            <Border x:Name="CompactBluetoothBatteryFill"
-                                    Height="7.5"
-                                    CornerRadius="1.5"
-                                    Background="#30D158"
-                                    HorizontalAlignment="Left"
-                                    Margin="1,0,0,0"
-                                    Width="18" />
-                        </Border>
-                        <!-- Positive Terminal Nub (+) -->
-                        <Border Width="1.5" Height="4"
-                                CornerRadius="0.8"
-                                Background="#7C7C80"
-                                VerticalAlignment="Center"
-                                Margin="0.8,0,0,0" />
-                    </StackPanel>
-                </Grid>
+                <!-- 14. Bluetooth connection card: device, type and battery for a few seconds -->
+                <controls:BluetoothBatteryCard x:Name="CompactBluetoothCard"
+                                               Visibility="Collapsed"
+                                               VerticalAlignment="Center"
+                                               Margin="10,0,12,0" />
 
                 <!-- 15. Wi-Fi / Mobile Hotspot activity -->
                 <Grid x:Name="CompactWifiView"
@@ -715,6 +648,9 @@
             <!-- ============================================== -->
             <!-- EXPANDED VIEWS (Clean Single-Row Player Card)  -->
             <!-- ============================================== -->
+            <!-- Small dots on the right edge: one per other running activity; tap to see them all -->
+            <StackPanel x:Name="ActivityDots" Orientation="Vertical" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Margin="0,0,10,0" Visibility="Collapsed" Cursor="Hand" MouseLeftButtonUp="ActivityDots_Click" />
             <Grid x:Name="ExpandedContainer"
                   Opacity="0.0"
                   Visibility="Collapsed"
@@ -731,90 +667,106 @@
                     <!-- ============================================== -->
                     <!-- 1. MEDIA PLAYBACK VIEW (Matches Image 1)       -->
                     <!-- ============================================== -->
-                    <Grid x:Name="ViewMediaPlayback" Visibility="Collapsed" VerticalAlignment="Center">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <Grid x:Name="ViewMediaPlayback" Visibility="Collapsed" VerticalAlignment="Center" MinWidth="330" Margin="12,6,12,8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                        <!-- Left: Large Rounded Artwork (Matches Image 1 lime/album square) -->
-                        <Border Grid.Column="0"
-                                Width="50" Height="50"
-                                CornerRadius="12"
-                                Background="{DynamicResource CardBackgroundBrush}"
-                                BorderBrush="{DynamicResource SurfaceBorderBrush}"
-                                BorderThickness="1"
-                                ClipToBounds="True"
-                                Margin="0,0,18,0"
-                                VerticalAlignment="Center">
-                            <Grid>
-                                <Rectangle x:Name="ExpandedDefaultOrb" Fill="{DynamicResource AccentColorBrush}" />
-                                <Image x:Name="ExpandedAlbumImage" Stretch="UniformToFill" Visibility="Collapsed" />
-                                <ui:SymbolIcon x:Name="ExpandedOrbSymbol" Symbol="MusicNote224" FontSize="20" Foreground="{DynamicResource PlayButtonForegroundBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Grid>
-                        </Border>
+                        <!-- Track: artwork, title and artist, and the full-lyrics toggle -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <!-- Center: Clean Bold Title & Artist with generous spacious margins -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,24,0">
-                            <TextBlock x:Name="ExpandedTitleText"
-                                       Text="rockstar"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock x:Name="ExpandedArtistText"
-                                       Text="Post Malone"
-                                       FontSize="13"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextTrimming="CharacterEllipsis"
-                                       Margin="0,4,0,0" />
-                        </StackPanel>
+                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="10" ClipToBounds="True"
+                                    Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Grid>
+                                    <Rectangle x:Name="ExpandedDefaultOrb" Fill="{DynamicResource AccentColorBrush}" />
+                                    <Image x:Name="ExpandedAlbumImage" Stretch="UniformToFill" Visibility="Collapsed" />
+                                    <ui:SymbolIcon x:Name="ExpandedOrbSymbol" Symbol="MusicNote224" FontSize="18"
+                                                   Foreground="{DynamicResource PlayButtonForegroundBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                            </Border>
 
-                        <!-- Right: Clean Clustered Controls (Prev, Big Circular Play/Pause, Next) -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                            <!-- Previous -->
-                            <Button x:Name="PreviousButton"
-                                    Style="{StaticResource WinUI3CircularSubtleButton}"
-                                    Width="36" Height="36"
-                                    ToolTip="Previous"
-                                    Margin="0,0,10,0"
-                                    Click="PreviousButton_Click">
-                                <ui:SymbolIcon Symbol="Previous24" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Button>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock x:Name="ExpandedTitleText" Text="Nothing playing" FontSize="15" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="ExpandedArtistText" Text="" FontSize="12.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
 
-                            <!-- Circular Play / Pause Button (Large 44x44 Solid White circle) -->
-                            <Button x:Name="PlayPauseButton"
-                                    Style="{StaticResource WinUI3PlayButton}"
-                                    Width="44" Height="44"
-                                    Margin="0,0,10,0"
-                                    Click="PlayPauseButton_Click">
-                                <ui:SymbolIcon x:Name="PlayPauseIcon" Symbol="Pause24" FontSize="18" Foreground="{DynamicResource PlayButtonForegroundBrush}" />
-                            </Button>
-
-                            <!-- Next -->
-                            <Button x:Name="NextButton"
-                                    Style="{StaticResource WinUI3CircularSubtleButton}"
-                                    Width="36" Height="36"
-                                    ToolTip="Next"
-                                    Click="NextButton_Click">
-                                <ui:SymbolIcon Symbol="Next24" FontSize="14" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            </Button>
-
-                            <!-- Lyrics Toggle Button (Double Quotes Icon) -->
-                            <Button x:Name="ExpandedLyricsButton"
-                                    Style="{StaticResource WinUI3CircularSubtleButton}"
-                                    Width="36" Height="36"
-                                    ToolTip="Live Lyrics / Captions"
-                                    Margin="8,0,0,0"
-                                    Visibility="Collapsed"
+                            <!-- Opens the full synced lyrics; only shown when the track has lyrics -->
+                            <Button x:Name="ExpandedLyricsButton" Grid.Column="2" Width="30" Height="30"
+                                    Style="{StaticResource WinUI3CircularSubtleButton}" Margin="8,0,0,0"
+                                    VerticalAlignment="Center" ToolTip="Full lyrics" Visibility="Collapsed"
                                     Click="ExpandedLyricsButton_Click">
-                                <Viewbox Width="15" Height="15" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Viewbox Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <Canvas Width="24" Height="24">
                                         <Path x:Name="ExpandedLyricsIconPath" Fill="{DynamicResource TextSecondaryBrush}"
                                               Data="M 4.5,11 C 4.5,7.2 7.0,5.0 10.2,4.2 L 10.8,6.0 C 8.5,6.6 7.2,8.0 7.0,9.8 L 9.8,9.8 C 10.9,9.8 11.8,10.7 11.8,11.8 L 11.8,16.5 C 11.8,17.6 10.9,18.5 9.8,18.5 L 6.5,18.5 C 5.4,18.5 4.5,17.6 4.5,16.5 Z M 14.5,11 C 14.5,7.2 17.0,5.0 20.2,4.2 L 20.8,6.0 C 18.5,6.6 17.2,8.0 17.0,9.8 L 19.8,9.8 C 20.9,9.8 21.8,10.7 21.8,11.8 L 21.8,16.5 C 21.8,17.6 20.9,18.5 19.8,18.5 L 16.5,18.5 C 15.4,18.5 14.5,17.6 14.5,16.5 Z" />
                                     </Canvas>
                                 </Viewbox>
+                            </Button>
+                        </Grid>
+
+                        <!-- Synced lyric: the line being sung, and the one after it. Tap for all of them. -->
+                        <Grid x:Name="ExpandedLyricStrip" Grid.Row="1" Visibility="Collapsed" Margin="52,8,0,0">
+                            <!-- Tap the lines for all the lyrics -->
+                            <StackPanel Cursor="Hand" Background="Transparent" MouseLeftButtonUp="ExpandedLyricsButton_Click">
+                                <TextBlock x:Name="ExpandedLyricCurrent" Text="" FontSize="14.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="ExpandedLyricNext" Text="" FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Progress: elapsed, a thin bar, and time remaining -->
+                        <Grid Grid.Row="2" Margin="0,12,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="ExpandedElapsedText" Text="0:00" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <Grid x:Name="ExpandedProgressTrack" Grid.Column="1" Height="4" VerticalAlignment="Center">
+                                <Grid VerticalAlignment="Center" Height="4" IsHitTestVisible="False">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition x:Name="ExpandedProgressDone" Width="0.0001*" />
+                                        <ColumnDefinition x:Name="ExpandedProgressLeft" Width="1*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Grid.ColumnSpan="2" CornerRadius="2" Background="#26FFFFFF" />
+                                    <Border x:Name="ExpandedProgressFill" Grid.Column="0" CornerRadius="2"
+                                            Background="{DynamicResource TextPrimaryBrush}" />
+                                </Grid>
+                            </Grid>
+                            <TextBlock x:Name="ExpandedRemainingText" Grid.Column="2" Text="-0:00" FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular"
+                                       VerticalAlignment="Center" Margin="10,0,0,0" />
+                        </Grid>
+
+                        <!-- Controls, centred: previous, play or pause, next -->
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                            <Button x:Name="PreviousButton" Style="{StaticResource WinUI3CircularSubtleButton}"
+                                    Width="34" Height="34" ToolTip="Previous" Margin="0,0,14,0" Click="PreviousButton_Click">
+                                <ui:SymbolIcon Symbol="Previous24" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </Button>
+                            <Button x:Name="PlayPauseButton" Style="{StaticResource WinUI3PlayButton}"
+                                    Width="42" Height="42" ToolTip="Play or pause" Click="PlayPauseButton_Click">
+                                <ui:SymbolIcon x:Name="PlayPauseIcon" Symbol="Pause24" FontSize="18"
+                                               Foreground="{DynamicResource PlayButtonForegroundBrush}" />
+                            </Button>
+                            <Button x:Name="NextButton" Style="{StaticResource WinUI3CircularSubtleButton}"
+                                    Width="34" Height="34" ToolTip="Next" Margin="14,0,0,0" Click="NextButton_Click">
+                                <ui:SymbolIcon Symbol="Next24" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}" />
                             </Button>
                         </StackPanel>
                     </Grid>
@@ -919,7 +871,7 @@
 
                         <!-- Grows to the message; unusually long notifications scroll. -->
                         <ScrollViewer x:Name="NotificationContentScroller" Grid.Column="1"
-                                      VerticalAlignment="Center" VerticalScrollBarVisibility="Auto"
+                                      VerticalAlignment="Center" VerticalScrollBarVisibility="Hidden"
                                       HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
                             <StackPanel MaxWidth="400">
                                 <!-- App name on the left, time on the right -->
@@ -969,68 +921,73 @@
                                 <WrapPanel x:Name="NotificationActionsPanel" Margin="0,10,0,0" />
 
                                 <!-- Reply box -->
-                                <Border x:Name="NotificationReplyBar"
-                                        Visibility="Collapsed"
-                                        Height="36"
-                                        CornerRadius="18"
-                                        Background="#1FFFFFFF"
-                                        BorderBrush="#26FFFFFF"
-                                        BorderThickness="1"
-                                        Margin="0,10,0,0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name="NotificationReplyHint"
-                                                   Text="Reply"
-                                                   IsHitTestVisible="False"
-                                                   FontSize="13"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   VerticalAlignment="Center"
-                                                   Margin="14,0,8,0" />
-                                        <TextBox x:Name="NotificationReplyBox"
-                                                 Background="Transparent"
-                                                 BorderThickness="0"
-                                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                                 CaretBrush="{DynamicResource TextPrimaryBrush}"
-                                                 FontSize="13"
-                                                 Padding="14,0,8,0"
-                                                 VerticalContentAlignment="Center"
-                                                 MaxLength="1000"
-                                                 PreviewMouseDown="NotificationReplyBox_PreviewMouseDown"
-                                                 TextChanged="NotificationReplyBox_TextChanged"
-                                                 KeyDown="NotificationReplyBox_KeyDown" />
-                                        <Button x:Name="NotificationSendButton"
-                                                Grid.Column="1"
-                                                Width="28" Height="28"
-                                                Margin="0,0,4,0"
-                                                Cursor="Hand"
-                                                Focusable="False"
-                                                ToolTip="Send"
-                                                Click="NotificationSend_Click">
-                                            <Button.Template>
-                                                <ControlTemplate TargetType="Button">
-                                                    <Grid>
-                                                        <Ellipse Fill="{DynamicResource AccentColorBrush}" />
-                                                        <Ellipse x:Name="Shine" Fill="White" Opacity="0" />
-                                                        <Path Data="M 0,6 L 11,6 M 6,1 L 11,6 L 6,11" Stroke="White" StrokeThickness="2"
-                                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                                              Width="11" Height="12" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Grid>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="Shine" Property="Opacity" Value="0.18" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsEnabled" Value="False">
-                                                            <Setter Property="Opacity" Value="0.4" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Button.Template>
-                                        </Button>
-                                    </Grid>
-                                </Border>
+                                <Grid x:Name="NotificationReplyBar" Visibility="Collapsed" Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border CornerRadius="16" Background="#26FFFFFF" Height="32">
+                                <Grid>
+                                    <TextBlock x:Name="NotificationReplyHint"
+                                               Text="Reply"
+                                               IsHitTestVisible="False"
+                                               FontSize="13"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"
+                                               Margin="13,0,8,0" />
+                                    <!-- A plain field: no underline or accent line; the template keeps focus visuals off. -->
+                                    <TextBox x:Name="NotificationReplyBox"
+                                             Background="Transparent"
+                                             BorderThickness="0"
+                                             Foreground="{DynamicResource TextPrimaryBrush}"
+                                             CaretBrush="{DynamicResource TextPrimaryBrush}"
+                                             FontSize="13"
+                                             Padding="13,0,8,0"
+                                             VerticalContentAlignment="Center"
+                                             MaxLength="1000"
+                                             BorderBrush="Transparent"
+                                             PreviewMouseDown="NotificationReplyBox_PreviewMouseDown"
+                                             TextChanged="NotificationReplyBox_TextChanged"
+                                             KeyDown="NotificationReplyBox_KeyDown">
+                                        <TextBox.Template>
+                                            <ControlTemplate TargetType="TextBox">
+                                                <Border Background="{TemplateBinding Background}" BorderThickness="0">
+                                                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                                                </Border>
+                                            </ControlTemplate>
+                                        </TextBox.Template>
+                                    </TextBox>
+                                </Grid>
+                            </Border>
+                            <Button x:Name="NotificationSendButton"
+                                    Grid.Column="1"
+                                    Width="32" Height="32"
+                                    Margin="6,0,0,0"
+                                    Cursor="Hand"
+                                    Focusable="False"
+                                    ToolTip="Send"
+                                    Click="NotificationSend_Click">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Grid>
+                                            <Ellipse Fill="{DynamicResource AccentColorBrush}" />
+                                            <Ellipse x:Name="Shine" Fill="White" Opacity="0" />
+                                            <Path Data="M 0,6 L 11,6 M 6,1 L 11,6 L 6,11" Stroke="White" StrokeThickness="2"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Width="11" Height="12" Stretch="None" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Shine" Property="Opacity" Value="0.18" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="0.4" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </Grid>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -1119,7 +1076,7 @@
                         </Grid>
 
                         <!-- Held Items Horizontal Shelf -->
-                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" MaxHeight="88">
+                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxHeight="88">
                             <ItemsControl x:Name="ShelfItemsList">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -1181,71 +1138,6 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- ============================================== -->
-                    <!-- 12. BLUETOOTH DEVICE ENLARGED (Matches Photo 2) -->
-                    <!-- ============================================== -->
-                    <Grid x:Name="ViewBluetoothDevice" Visibility="Collapsed" VerticalAlignment="Center" Margin="6,2,6,2"
-                          Background="Transparent" Cursor="Hand" MouseDown="ViewBluetoothDevice_MouseDown">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <!-- Left: Device Icon (Bluetooth badge, Headphones, or Mobile) -->
-                        <Image x:Name="ExpandedBluetoothIcon"
-                               Source="pack://application:,,,/Resources/bluetooth_logo.png"
-                               Width="28" Height="28"
-                               VerticalAlignment="Center"
-                               Margin="4,0,16,0"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-
-                        <!-- Middle: "Connected" + "[DeviceName] ready to use" -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Connected"
-                                       FontSize="13"
-                                       FontWeight="Normal"
-                                       Foreground="#98989D"
-                                       Margin="0,0,0,2" />
-                            <TextBlock x:Name="ExpandedBluetoothTitleText"
-                                       Text="Audio device ready to use"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Foreground="#FFFFFF" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <!-- Right: Battery Cell Indicator (Percentage + Battery Cell Icon) -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,4,0">
-                            <TextBlock x:Name="ExpandedBluetoothBatteryPercentText"
-                                       Text="100%"
-                                       FontSize="16"
-                                       FontWeight="SemiBold"
-                                       Foreground="#30D158"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,8,0" />
-                            <!-- Battery Cell Shell -->
-                            <Border Width="28" Height="14"
-                                    CornerRadius="3.5"
-                                    BorderBrush="#8E8E93"
-                                    BorderThickness="1.5"
-                                    Background="Transparent"
-                                    VerticalAlignment="Center">
-                                <Border x:Name="ExpandedBluetoothBatteryFill"
-                                        Height="9"
-                                        CornerRadius="1.8"
-                                        Background="#30D158"
-                                        HorizontalAlignment="Left"
-                                        Margin="1.5,0,0,0"
-                                        Width="22" />
-                            </Border>
-                            <!-- Positive Terminal Nub (+) -->
-                            <Border Width="2" Height="5.5"
-                                    CornerRadius="1"
-                                    Background="#8E8E93"
-                                    VerticalAlignment="Center"
-                                    Margin="1,0,0,0" />
-                        </StackPanel>
-                    </Grid>
 
                     <!-- ============================================== -->
                     <!-- 13. LIVE LYRICS / CAPTIONS (Kinetic Fluid Dual-Layer) -->
@@ -1366,6 +1258,11 @@
                     </Grid>
 
                     <!-- ============================================== -->
+                    <!-- 15. BACKGROUND TRANSFERS (process view)        -->
+                    <!-- ============================================== -->
+                    <controls:TransferView x:Name="ViewTransfers" Visibility="Collapsed" />
+
+                    <!-- ============================================== -->
                     <!-- 14. IDLE CLOCK, DATE & WEATHER CARD (Ultra-Clean & Minimal) -->
                     <!-- ============================================== -->
                     <Grid x:Name="ViewIdleClockWeather"
@@ -1465,18 +1362,40 @@
 
                                 <!-- Minimal Subtle Gear Button (Hidden; configured via Customizer) -->
                                 <!-- Opens the notch timer -->
+                                <!-- Timer button; while downloads or uploads run it lifts and a small dropdown opens them -->
+                                <StackPanel x:Name="IdleTimerStack" Margin="12,0,0,0" VerticalAlignment="Center">
                                 <Border x:Name="IdleTimerButton"
                                         Width="30" Height="30"
                                         CornerRadius="15"
                                         Background="#22FF9F0A"
                                         Cursor="Hand"
                                         ToolTip="Set a timer"
-                                        Margin="12,0,0,0"
                                         VerticalAlignment="Center"
                                         MouseDown="IdleTimerButton_MouseDown">
                                     <ui:SymbolIcon Symbol="Timer24" FontSize="16" Foreground="#FF9F0A"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
+                                <Grid x:Name="IdleProcessDropdown"
+                                      ClipToBounds="True"
+                                      Visibility="Visible"
+                                      Cursor="Hand"
+                                      Background="Transparent"
+                                      ToolTip="Background activity"
+                                      MouseDown="IdleProcessDropdown_MouseDown">
+                                    <Border x:Name="IdleProcessPill"
+                                            Height="15"
+                                            MinWidth="30"
+                                            CornerRadius="7.5"
+                                            Background="Transparent"
+                                            Padding="6,0,6,0"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Bottom">
+                                        <Path Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
+                                              StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 4.5,4.5 L 9,0" />
+                                    </Border>
+                                </Grid>
+                                </StackPanel>
                                 <Border x:Name="IdleWeatherGearButton"
                                         Visibility="Collapsed"
                                         Width="28" Height="28"

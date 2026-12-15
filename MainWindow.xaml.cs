@@ -118,8 +118,9 @@ public partial class MainWindow : Window
         (_settingsService?.Current.HideInMaximizedOrFullScreen ?? true) &&
         (_appStateTracker?.IsMaximizedOrFullScreen ?? false);
     // A finished timer has to be seen, even over a full-screen app.
+    // A ringing call or a finished timer must be seen, even while a full-screen app has focus.
     private bool CanAutoShowDock => !IsWindowMaximizedOrFullScreen || _isHoverRevealed ||
-        _notchTimer.State == TimerState.Finished;
+        _notchTimer.State == TimerState.Finished || _ringingCall != null;
     private const double ExpandedLyricsWidth = 450.0;
     private const double ExpandedLyricsHeight = 94.0;
 
@@ -139,9 +140,6 @@ public partial class MainWindow : Window
     private const double CompactSilentRingWidth = 240.0;
     private const double CompactDndWidth = 260.0;
     private const double CompactNightModeWidth = 240.0;
-    private const double CompactBluetoothWidth = 230.0;
-    private const double ExpandedBluetoothWidth = 450.0;
-    private const double ExpandedBluetoothHeight = 68.0;
     private const double CompactPowerEfficiencyWidth = 250.0;
     private const double CompactPowerBalancedWidth = 200.0;
     private const double CompactPowerPerformanceWidth = 235.0;
@@ -176,7 +174,6 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _dndAlertTimer;
     private readonly DispatcherTimer _nightModeAlertTimer;
     private readonly DispatcherTimer _bluetoothAlertTimer;
-    private readonly DispatcherTimer _bluetoothHoverCollapseTimer;
     private readonly DispatcherTimer _powerModeAlertTimer;
     private readonly DispatcherTimer _wifiAlertTimer;
     private readonly DispatcherTimer _dragDropFeedbackTimer;
@@ -195,6 +192,11 @@ public partial class MainWindow : Window
     private bool _muteStateInitialized = false;
 
     private readonly CalendarWatcher _calendar = new();
+    private readonly TransferWatcher _transferWatcher = new();
+    private IReadOnlyList<BackgroundTransfer> _transferList = [];
+    private readonly SystemMonitor _systemMonitor = new();
+    private SystemStats? _systemStats;
+    private bool HasTransfers => _transferList.Count > 0;
     private readonly NotchTimer _notchTimer = new();
     private readonly DispatcherTimer _timerTick = new(DispatcherPriority.Normal) { Interval = TimeSpan.FromMilliseconds(100) };
     private readonly DispatcherTimer _timerAlarm = new() { Interval = TimeSpan.FromSeconds(3) };
@@ -202,6 +204,9 @@ public partial class MainWindow : Window
     private int _timerAlarmRepeats;
     private bool _isTimerHovered;
     private bool _isTimerSetupOpen;
+    private bool _showActivityList;
+    private DispatcherTimer? _mediaTick;
+    private DispatcherTimer? _activityListTimer;
     private bool IsTimerEnabled => _settingsService?.Current.EnableTimer ?? true;
     private bool ShowsTimer => IsTimerEnabled && (_isTimerSetupOpen || _notchTimer.IsActive);
     private bool IsTimerUrgent => IsTimerEnabled && (_isTimerSetupOpen || _notchTimer.State == TimerState.Finished);
@@ -240,6 +245,8 @@ public partial class MainWindow : Window
     }
 
     private bool HasActiveContent =>
+        _ringingCall != null ||
+        HasTransfers ||
         ShowsTimer ||
         HasUpcomingEvent ||
         _isBluetoothAlertActive ||
@@ -254,6 +261,7 @@ public partial class MainWindow : Window
         _isNotificationAlertActive;
 
     private bool HasActiveAlert =>
+        _ringingCall != null ||
         IsTimerUrgent ||
         _isWifiAlertActive ||
         _isPowerModeAlertActive ||
@@ -278,7 +286,7 @@ public partial class MainWindow : Window
         get
         {
             double baseWidth;
-            if (IsTimerUrgent)
+            if (_ringingCall != null || IsTimerUrgent)
             {
                 // The timer view measures itself; AnimateIsland grows the notch to fit.
                 baseWidth = CompactDefaultWidth;
@@ -314,8 +322,7 @@ public partial class MainWindow : Window
             }
             else if (_isBluetoothAlertActive)
             {
-                string dev = _activeBluetoothDevice?.Name ?? "Bluetooth";
-                baseWidth = Math.Clamp(140.0 + (dev.Length * 8.0), 190.0, 275.0);
+                baseWidth = 240.0;
             }
             else if (_isWifiAlertActive && IsWifiActivityActive)
             {
@@ -400,12 +407,21 @@ public partial class MainWindow : Window
             _focusAssistService.FocusAssistChanged += OnFocusAssistChanged;
             _nightLightService.NightModeChanged += OnNightModeChanged;
             _bluetoothService.DeviceConnected += OnBluetoothDeviceConnected;
-            _bluetoothService.DeviceDisconnected += OnBluetoothDeviceDisconnected;
             _wifiService.StateChanged += OnWifiActivityStateChanged;
             _powerModeService = new PowerModeWatcherService();
             _powerModeService.PowerModeChanged += OnPowerModeChanged;
             _calendar.Changed += () => Dispatcher.BeginInvoke(OnCalendarChanged);
+            _transferWatcher.Changed += () => Dispatcher.BeginInvoke(OnTransfersChanged);
+            _systemMonitor.Changed += () => Dispatcher.BeginInvoke(OnSystemStatsChanged);
             CompactCalendarView.Opened += OpenUpcomingEvent;
+            CompactCallView.AcceptRequested += () => OnCallAction(accept: true);
+            CompactCallView.DeclineRequested += () => OnCallAction(accept: false);
+            _mediaTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _mediaTick.Tick += (_, _) => UpdateMediaProgress();
+            _mediaTick.Start();
+            CompactActivityList.ActivityChosen += OnActivityChosen;
+            _activityListTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+            _activityListTimer.Tick += (_, _) => { _activityListTimer.Stop(); _showActivityList = false; UpdateCompactViewVisibility(); };
             InitializeTimer();
             _weatherService = new WeatherService();
             _weatherService.WeatherUpdated += OnWeatherUpdated;
@@ -420,6 +436,8 @@ public partial class MainWindow : Window
                     _bluetoothService.Start();
                     _powerModeService.Start();
                     _calendar.Start();
+                    if (_settingsService.Current.EnableTransfers) _transferWatcher.Start();
+                    _systemMonitor.Start();
                     SetupBluetoothTestTriggerWatcher();
                     App.Log("All background services started asynchronously in parallel.");
                 }
@@ -454,9 +472,9 @@ public partial class MainWindow : Window
             _notificationAlertTimer.Tick += (s, e) =>
             {
                 _notificationAlertTimer.Stop();
-                // Stay while the pointer is on the card, a reply is being written or one is being sent.
-                if (_isNotificationReplying || _notificationBusy ||
-                    (_isExpanded && _activeCategory == IslandCategory.AppNotification && IsPointerOverDock))
+                // The card leaves after 5 seconds, even under the pointer. It stays only while a reply
+                // is being written or sent, so the reply is not lost.
+                if (_isNotificationReplying || _notificationBusy)
                 {
                     _notificationAlertTimer.Start();
                     return;
@@ -614,33 +632,21 @@ public partial class MainWindow : Window
             _bluetoothAlertTimer.Tick += (s, e) =>
             {
                 _bluetoothAlertTimer.Stop();
-                if (_isBluetoothAlertActive && !_isExpanded)
+                if (!_isBluetoothAlertActive) return;
+                if (_isExpanded)
                 {
-                    var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160));
-                    fadeOut.Completed += (s2, e2) =>
-                    {
-                        _isBluetoothAlertActive = false;
-                        _activeBluetoothDevice = null;
-                        CompactBluetoothView.BeginAnimation(OpacityProperty, null);
-                        CompactBluetoothView.Opacity = 1.0;
-                        CompactBluetoothView.Visibility = Visibility.Collapsed;
-                        UpdateCompactViewVisibility();
-                    };
-                    CompactBluetoothView.BeginAnimation(OpacityProperty, fadeOut);
+                    EndBluetoothAlert();
+                    UpdateCompactViewVisibility();
+                    return;
                 }
-            };
 
-            _bluetoothHoverCollapseTimer = new DispatcherTimer(DispatcherPriority.Input)
-            {
-                Interval = HoverExitGracePeriod
-            };
-            _bluetoothHoverCollapseTimer.Tick += (s, e) =>
-            {
-                _bluetoothHoverCollapseTimer.Stop();
-                if (CanAutoCollapse && !IsPointerOverDock && _activeCategory == IslandCategory.BluetoothDevice)
+                var fadeOut = new DoubleAnimation(1.0, 0.0, TimeSpan.FromMilliseconds(160));
+                fadeOut.Completed += (s2, e2) =>
                 {
-                    CollapseDock();
-                }
+                    EndBluetoothAlert();
+                    UpdateCompactViewVisibility();
+                };
+                CompactBluetoothCard.BeginAnimation(OpacityProperty, fadeOut);
             };
 
             _powerModeAlertTimer = new DispatcherTimer(DispatcherPriority.Normal)
@@ -959,7 +965,7 @@ public partial class MainWindow : Window
 
     private void HideDockSmooth()
     {
-        if (!IsWindowMaximizedOrFullScreen || _notchTimer.State == TimerState.Finished) return;
+        if (!IsWindowMaximizedOrFullScreen || _notchTimer.State == TimerState.Finished || _ringingCall != null) return;
 
         if (_isExpanded)
         {
@@ -1050,6 +1056,7 @@ public partial class MainWindow : Window
 
     private void ApplyUserSettings(IslandSettings settings, bool syncWeather)
     {
+        ApplyMonitorSettings(settings);
         var previousSettings = _lastAppliedSettings;
         _lastAppliedSettings = settings;
         if (!settings.RevealOnWebcamHover)
@@ -1160,6 +1167,8 @@ public partial class MainWindow : Window
             _isWifiAlertActive = false;
             _wifiAlertTimer.Stop();
         }
+        if (settings.EnableTransfers) _transferWatcher.Start();
+        else _transferWatcher.Stop();
         if (!settings.EnableTimer)
         {
             _isTimerSetupOpen = false;
@@ -1206,7 +1215,6 @@ public partial class MainWindow : Window
         IslandCategory.MediaPlayback or IslandCategory.LiveLyrics => settings.EnableMediaAndLyrics,
         IslandCategory.AppNotification => settings.EnableNotifications,
         IslandCategory.DeviceBattery or IslandCategory.ChargingAnimation => settings.EnableBatteryAndPower,
-        IslandCategory.BluetoothDevice => settings.EnableBluetooth,
         IslandCategory.LiveClipboard => settings.EnableDragDropClipboard,
         IslandCategory.IdleClockWeather => settings.EnableWeatherAndClock,
         _ => true
@@ -1480,7 +1488,6 @@ public partial class MainWindow : Window
     private void OnIslandMouseEnter(object sender, MouseEventArgs e)
     {
         _autoCollapseTimer.Stop();
-        _bluetoothHoverCollapseTimer.Stop();
 
         if (_activeCategory == IslandCategory.LiveLyrics || IsFeedbackSurfaceActive)
         {
@@ -1511,13 +1518,6 @@ public partial class MainWindow : Window
 
         if (!_isExpanded)
         {
-            if (_isBluetoothAlertActive)
-            {
-                _bluetoothAlertTimer.Stop();
-                ExpandDock(IslandCategory.BluetoothDevice, fromHover: true);
-                return;
-            }
-
             if (IsMusicActive || _isNotificationAlertActive || _isChargingAlertActive ||
                 (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard))
             {
@@ -1545,11 +1545,8 @@ public partial class MainWindow : Window
     {
         if (!CanAutoCollapse) return;
 
-        var timer = _activeCategory == IslandCategory.BluetoothDevice
-            ? _bluetoothHoverCollapseTimer
-            : _autoCollapseTimer;
-        timer.Stop();
-        timer.Start();
+        _autoCollapseTimer.Stop();
+        _autoCollapseTimer.Start();
     }
 
     private void OnIslandMouseDown(object sender, MouseButtonEventArgs e)
@@ -1626,16 +1623,13 @@ public partial class MainWindow : Window
         if (_isExpanded) return;
         // A finished timer keeps the notch until it is answered.
         if (_notchTimer.State == TimerState.Finished && IsTimerEnabled) return;
+        if (_ringingCall != null) return;
         _isTimerSetupOpen = false;
 
         if (preferredCategory.HasValue)
         {
             if (!IsCategoryEnabled(preferredCategory.Value, _settingsService.Current)) return;
             _activeCategory = preferredCategory.Value;
-        }
-        else if (_isBluetoothAlertActive)
-        {
-            _activeCategory = IslandCategory.BluetoothDevice;
         }
         else if (_isNotificationAlertActive && _currentNotification != null)
         {
@@ -1655,13 +1649,21 @@ public partial class MainWindow : Window
         }
         else
         {
-            if (!_settingsService.Current.EnableWeatherAndClock)
+            if (!_settingsService.Current.EnableWeatherAndClock && HasTransfers && _settingsService.Current.EnableTransfers)
+            {
+                // No clock card to hold the dropdown: open the transfers straight away.
+                _activeCategory = IslandCategory.BackgroundTransfers;
+            }
+            else if (!_settingsService.Current.EnableWeatherAndClock)
             {
                 // With no clock card to open, a click on the empty notch offers the timer.
                 if (!fromHover && IsTimerEnabled && !_notchTimer.IsActive) ToggleTimerSetup();
                 return;
             }
-            _activeCategory = IslandCategory.IdleClockWeather;
+            else
+            {
+                _activeCategory = IslandCategory.IdleClockWeather;
+            }
         }
 
         _isExpanded = true;
@@ -1685,12 +1687,7 @@ public partial class MainWindow : Window
         if (!_isExpanded) return;
         _isExpanded = false;
 
-        if (_activeCategory == IslandCategory.BluetoothDevice)
-        {
-            _isBluetoothAlertActive = false;
-            _activeBluetoothDevice = null;
-        }
-        else if (_activeCategory == IslandCategory.LiveLyrics)
+        if (_activeCategory == IslandCategory.LiveLyrics)
         {
             _activeCategory = IslandCategory.MediaPlayback;
             UpdateLyricsIconState();
@@ -1783,9 +1780,13 @@ public partial class MainWindow : Window
         ViewHardwareLevels.Visibility = _activeCategory == IslandCategory.HardwareVolumeBrightness ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveClipboard.Visibility = _activeCategory == IslandCategory.LiveClipboard ? Visibility.Visible : Visibility.Collapsed;
         ViewWindowSnapping.Visibility = _activeCategory == IslandCategory.WindowSnapping ? Visibility.Visible : Visibility.Collapsed;
-        ViewBluetoothDevice.Visibility = _activeCategory == IslandCategory.BluetoothDevice ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveLyrics.Visibility = _activeCategory == IslandCategory.LiveLyrics ? Visibility.Visible : Visibility.Collapsed;
         ViewIdleClockWeather.Visibility = _activeCategory == IslandCategory.IdleClockWeather ? Visibility.Visible : Visibility.Collapsed;
+        ViewTransfers.Visibility = _activeCategory == IslandCategory.BackgroundTransfers ? Visibility.Visible : Visibility.Collapsed;
+        if (_activeCategory == IslandCategory.BackgroundTransfers)
+        {
+            ViewTransfers.ShowExpanded(_transferList, _systemStats);
+        }
         if (_activeCategory == IslandCategory.IdleClockWeather)
         {
             UpdateIdleClockAndWeatherUI();
@@ -1818,9 +1819,9 @@ public partial class MainWindow : Window
         IslandCategory.HardwareVolumeBrightness => ViewHardwareLevels,
         IslandCategory.LiveClipboard => ViewLiveClipboard,
         IslandCategory.WindowSnapping => ViewWindowSnapping,
-        IslandCategory.BluetoothDevice => ViewBluetoothDevice,
         IslandCategory.LiveLyrics => ViewLiveLyrics,
         IslandCategory.IdleClockWeather => ViewIdleClockWeather,
+        IslandCategory.BackgroundTransfers => ViewTransfers,
         _ => null
     };
 
@@ -1830,9 +1831,9 @@ public partial class MainWindow : Window
         var preferred = _activeCategory switch
         {
             IslandCategory.AppNotification => new Size(320, 76),
-            IslandCategory.BluetoothDevice => new Size(ExpandedBluetoothWidth, ExpandedBluetoothHeight),
             IslandCategory.LiveLyrics => new Size(ExpandedLyricsWidth, ExpandedLyricsHeight),
             IslandCategory.IdleClockWeather => new Size(380, 86),
+            IslandCategory.BackgroundTransfers => new Size(420, 86),
             _ => new Size(ExpandedWidth, ExpandedHeight)
         };
         AnimateIsland(preferred.Width, preferred.Height);
@@ -1871,27 +1872,22 @@ public partial class MainWindow : Window
                     _activeCategory = IslandCategory.MediaPlayback;
                 }
 
-                if (track.IsDetectedBrowser)
-                {
-                    ExpandedLyricsButton.Visibility = Visibility.Collapsed;
-                    if (_activeCategory == IslandCategory.LiveLyrics)
-                    {
-                        _activeCategory = IslandCategory.MediaPlayback;
-                        ShowActiveCategoryView();
-                        AnimateIsland(ExpandedWidth, ExpandedHeight);
-                        UpdateLyricsIconState();
-                    }
-                }
 
-                _lyricsService.LoadTrack(track.Artist, track.Title, track.Duration, track.IsPlaying, track.IsDetectedBrowser);
+                // Lyrics come from any source that reports a track and artist: web players in a browser
+                // and desktop or Store apps alike. Only a source without an artist has no lookup.
+                _lyricsService.LoadTrack(track.Artist, track.Title, track.Duration, track.IsPlaying,
+                    false, track.DurationKnown, track.AlbumTitle, track.IsBrowser);
 
                 CompactEqualizer.IsPlaying = track.IsPlaying;
 
-                ExpandedTitleText.Text = string.IsNullOrWhiteSpace(track.Title) ? "Now Playing" : track.Title;
-                ExpandedArtistText.Text = string.IsNullOrWhiteSpace(track.Artist) ? "Audio" : track.Artist;
+                string newTitle = string.IsNullOrWhiteSpace(track.Title) ? "Now Playing" : track.Title;
+                string newArtist = string.IsNullOrWhiteSpace(track.Artist) ? "Audio" : track.Artist;
+                if (ExpandedTitleText.Text != newTitle) { ExpandedTitleText.Text = newTitle; FadeInElement(ExpandedTitleText, 260, 0, 0); }
+                if (ExpandedArtistText.Text != newArtist) { ExpandedArtistText.Text = newArtist; FadeInElement(ExpandedArtistText, 260, 0, 0); }
 
                 if (track.Thumbnail != null)
                 {
+                    if (!ReferenceEquals(ExpandedAlbumImage.Source, track.Thumbnail)) FadeInElement(ExpandedAlbumImage, 300, 0, 0);
                     ExpandedAlbumImage.Source = track.Thumbnail;
                     ExpandedAlbumImage.Visibility = Visibility.Visible;
                     ExpandedDefaultOrb.Visibility = Visibility.Collapsed;
@@ -2241,12 +2237,8 @@ public partial class MainWindow : Window
         }
         if (!keepBluetooth && _isBluetoothAlertActive)
         {
-            _isBluetoothAlertActive = false;
             _bluetoothAlertTimer.Stop();
-            _activeBluetoothDevice = null;
-            CompactBluetoothView.BeginAnimation(OpacityProperty, null);
-            CompactBluetoothView.Opacity = 1.0;
-            CompactBluetoothView.Visibility = Visibility.Collapsed;
+            EndBluetoothAlert();
         }
         if (!keepNotification && _isNotificationAlertActive)
         {
@@ -2628,50 +2620,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private static BitmapImage? _cachedHeadsetIcon;
-    private static BitmapImage? _cachedPhoneIcon;
-    private static BitmapImage? _cachedBluetoothLogo;
-
-    private static ImageSource? GetBluetoothDeviceIcon(BluetoothDeviceKind kind)
-    {
-        try
-        {
-            if (kind == BluetoothDeviceKind.Smartphone)
-            {
-                _cachedPhoneIcon ??= new BitmapImage(new Uri("pack://application:,,,/Resources/mobile_icon.png", UriKind.Absolute));
-                return _cachedPhoneIcon;
-            }
-            else if (kind == BluetoothDeviceKind.AudioHeadset)
-            {
-                _cachedHeadsetIcon ??= new BitmapImage(new Uri("pack://application:,,,/Resources/headphones_icon.png", UriKind.Absolute));
-                return _cachedHeadsetIcon;
-            }
-            else
-            {
-                _cachedBluetoothLogo ??= new BitmapImage(new Uri("pack://application:,,,/Resources/bluetooth_logo.png", UriKind.Absolute));
-                return _cachedBluetoothLogo;
-            }
-        }
-        catch
-        {
-            try
-            {
-                string relPath = kind switch
-                {
-                    BluetoothDeviceKind.Smartphone => "Resources/mobile_icon.png",
-                    BluetoothDeviceKind.AudioHeadset => "Resources/headphones_icon.png",
-                    _ => "Resources/bluetooth_logo.png"
-                };
-                string fullPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, relPath);
-                if (System.IO.File.Exists(fullPath))
-                {
-                    return new BitmapImage(new Uri(fullPath, UriKind.Absolute));
-                }
-            }
-            catch { }
-        }
-        return null;
-    }
 
     private void OnWifiActivityStateChanged(WifiActivityState state)
     {
@@ -2818,138 +2766,35 @@ public partial class MainWindow : Window
 
     private void OnBluetoothDeviceConnected(BluetoothDeviceInfo dev)
     {
-        if (!_settingsService.Current.EnableBluetooth)
-        {
-            return;
-        }
+        if (!_settingsService.Current.EnableBluetooth) return;
 
-        Dispatcher.Invoke(() =>
-        {
-            App.Log($"OnBluetoothDeviceConnected: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={dev.BatteryPercent}%");
-            ShowDockSmooth();
-            WindowHelper.EnsureTopMost(this);
+        App.Log($"OnBluetoothDeviceConnected: Name='{dev.Name}', Kind={dev.DeviceKind}, Battery={(dev.BatteryPercent is int b ? b + "%" : "not reported")}");
 
-            _activeBluetoothDevice = dev;
-            _isBluetoothAlertActive = true;
-            _bluetoothAlertTimer.Stop();
-            _bluetoothHoverCollapseTimer.Stop();
-
-            ClearTemporaryAlerts(keepBluetooth: true);
-
-            // Set device icon (Smartphone, Headphones, or Bluetooth Logo)
-            var iconSource = GetBluetoothDeviceIcon(dev.DeviceKind);
-            CompactBluetoothIcon.Source = iconSource;
-            ExpandedBluetoothIcon.Source = iconSource;
-
-            // Populate compact glimpse UI (Bluetooth/device icon + device name)
-            CompactBluetoothDeviceName.Text = dev.Name;
-            CompactBluetoothDeviceName.Visibility = Visibility.Visible;
-
-            // Populate expanded UI (Bluetooth/device icon + "Connected" + "[Device] ready to use" + Battery Cell)
-            ExpandedBluetoothTitleText.Text = $"{dev.Name} ready to use";
-            UpdateBluetoothBatteryCell(dev.BatteryPercent);
-
-            // Play the smooth 2-tone chime
-            BluetoothWatcherService.PlayConnectionChime();
-
-            // If dock is currently expanded into another category, collapse it back to compact view
-            if (_isExpanded && _activeCategory != IslandCategory.BluetoothDevice)
-            {
-                _isExpanded = false;
-                ExpandedContainer.Visibility = Visibility.Collapsed;
-                CompactView.Visibility = Visibility.Visible;
-                CompactView.Opacity = 1.0;
-            }
-
-            UpdateCompactViewVisibility();
-
-            CompactBluetoothView.Opacity = 0.0;
-            CompactBluetoothView.Visibility = Visibility.Visible;
-
-            if (!_isExpanded)
-            {
-                AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
-            }
-
-            var fadeIn = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160));
-            CompactBluetoothView.BeginAnimation(OpacityProperty, fadeIn);
-
-            // Short glimpse stays for 5 seconds then collapses unless hovered
-            _bluetoothAlertTimer.Start();
-        });
-    }
-
-    private void OnBluetoothDeviceDisconnected(BluetoothDeviceInfo dev)
-    {
-        Dispatcher.Invoke(() =>
-        {
-            if (_activeBluetoothDevice?.Id == dev.Id || string.Equals(_activeBluetoothDevice?.Name, dev.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                _bluetoothAlertTimer.Stop();
-                _bluetoothHoverCollapseTimer.Stop();
-                if (_isExpanded && _activeCategory == IslandCategory.BluetoothDevice)
-                {
-                    _isBluetoothAlertActive = false;
-                    _activeBluetoothDevice = null;
-                    CollapseDock();
-                }
-                else if (_isBluetoothAlertActive)
-                {
-                    _isBluetoothAlertActive = false;
-                    _activeBluetoothDevice = null;
-                    UpdateCompactViewVisibility();
-                }
-            }
-        });
-    }
-
-    private void UpdateBluetoothBatteryCell(int percent)
-    {
-        int clamped = Math.Clamp(percent, 0, 100);
-        string percentStr = $"{clamped}%";
-        ExpandedBluetoothBatteryPercentText.Text = percentStr;
-        CompactBluetoothBatteryPercentText.Text = percentStr;
-
-        // Dynamic battery colors: Red (<=10%), Amber (<=20%), Green (>20%)
-        SolidColorBrush fillBrush;
-        if (clamped <= 10)
-        {
-            fillBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A));
-        }
-        else if (clamped <= 20)
-        {
-            fillBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0x9F, 0x0A));
-        }
-        else
-        {
-            fillBrush = new SolidColorBrush(Color.FromRgb(0x30, 0xD1, 0x58));
-        }
-
-        ExpandedBluetoothBatteryPercentText.Foreground = fillBrush;
-        ExpandedBluetoothBatteryFill.Background = fillBrush;
-        ExpandedBluetoothBatteryFill.Width = Math.Max(2.5, (clamped / 100.0) * 22.0);
-
-        CompactBluetoothBatteryPercentText.Foreground = fillBrush;
-        CompactBluetoothBatteryFill.Background = fillBrush;
-        CompactBluetoothBatteryFill.Width = Math.Max(2.0, (clamped / 100.0) * 18.0);
-    }
-
-    private void CompactBluetoothView_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
+        _activeBluetoothDevice = dev;
+        _isBluetoothAlertActive = true;
         _bluetoothAlertTimer.Stop();
-        _bluetoothHoverCollapseTimer.Stop();
-        ExpandDock(IslandCategory.BluetoothDevice);
+        ClearTemporaryAlerts(keepBluetooth: true);
+
+        // The card lives in the compact notch, so an open panel gives way to it.
+        if (_isExpanded) CollapseDock();
+
+        ShowDockSmooth();
+        WindowHelper.EnsureTopMost(this);
+        CompactBluetoothCard.Show(dev);
+
+        UpdateCompactViewVisibility();
+        CompactBluetoothCard.Opacity = 0.0;
+        CompactBluetoothCard.BeginAnimation(OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(160)));
+        _bluetoothAlertTimer.Start();
     }
 
-    private void ViewBluetoothDevice_MouseDown(object sender, MouseButtonEventArgs e)
+    private void EndBluetoothAlert()
     {
-        e.Handled = true;
-        try
-        {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:bluetooth") { UseShellExecute = true });
-        }
-        catch { }
+        _isBluetoothAlertActive = false;
+        _activeBluetoothDevice = null;
+        CompactBluetoothCard.BeginAnimation(OpacityProperty, null);
+        CompactBluetoothCard.Opacity = 1.0;
+        CompactBluetoothCard.Visibility = Visibility.Collapsed;
     }
 
     private void OnChargingConnected()
@@ -3516,6 +3361,281 @@ public partial class MainWindow : Window
 
     #endregion
 
+    #region Downloads and uploads
+
+    private void OnTransfersChanged()
+    {
+        IReadOnlyList<BackgroundTransfer> list = _settingsService.Current.EnableTransfers
+            // Whole-PC download traffic during playback is most likely the video itself.
+            ? _transferWatcher.Current.Where(t => !(t.IsNetworkOnly && t.Direction == TransferDirection.Download && IsMusicPlaying)).ToList()
+            : [];
+        bool keysChanged = !list.Select(t => t.Key).SequenceEqual(_transferList.Select(t => t.Key));
+        _transferList = list;
+        UpdateProcessDropdown();
+
+        if (_isExpanded)
+        {
+            if (_activeCategory == IslandCategory.BackgroundTransfers)
+            {
+                // The last transfer finished and the monitor is off: nothing is left to show here.
+                if (list.Count == 0 && !_settingsService.Current.ShowSystemMonitor)
+                {
+                    if (_settingsService.Current.EnableWeatherAndClock) SwitchCategory(IslandCategory.IdleClockWeather);
+                    else CollapseDock();
+                    return;
+                }
+                ViewTransfers.ShowExpanded(list, _systemStats);
+                if (keysChanged) ResizeExpandedDock();
+            }
+            return;
+        }
+
+        if (keysChanged)
+        {
+            UpdateCompactViewVisibility();
+        }
+        else if (list.Count > 0 && CompactTransferView.Visibility == Visibility.Visible)
+        {
+            CompactTransferView.ShowCompact(list[0]);
+            AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
+        }
+    }
+
+    private void OnSystemStatsChanged()
+    {
+        _systemStats = _systemMonitor.Current;
+        ViewTransfers.UpdateStats(_systemStats);
+    }
+
+    /// <summary>The clock card's dropdown is always there; its tip names what is running.</summary>
+    private void UpdateProcessDropdown()
+    {
+        bool monitor = _settingsService?.Current.ShowSystemMonitor ?? true;
+        IdleProcessDropdown.Visibility = monitor || HasTransfers ? Visibility.Visible : Visibility.Collapsed;
+        IdleProcessDropdown.ToolTip = !HasTransfers ? "System monitor"
+            : _transferList.Count == 1 ? _transferList[0].Name
+            : $"{_transferList.Count} background transfers";
+    }
+
+    /// <summary>Applies the monitor and temperature toggles to the open process view.</summary>
+    private void ApplyMonitorSettings(IslandSettings settings)
+    {
+        ViewTransfers.ConfigureMonitor(settings.ShowSystemMonitor, settings.ShowCpuTemperature);
+        UpdateProcessDropdown();
+        if (_isExpanded && _activeCategory == IslandCategory.BackgroundTransfers)
+        {
+            if (!settings.ShowSystemMonitor && _transferList.Count == 0)
+            {
+                if (settings.EnableWeatherAndClock) SwitchCategory(IslandCategory.IdleClockWeather);
+                else CollapseDock();
+                return;
+            }
+            ViewTransfers.ShowExpanded(_transferList, _systemStats);
+            ResizeExpandedDock();
+        }
+    }
+
+    private void IdleProcessDropdown_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        SwitchCategory(IslandCategory.BackgroundTransfers);
+    }
+
+    #endregion
+
+    #region Running activities
+
+    private IReadOnlyList<NotchActivity> _lastActivities = [];
+
+    /// <summary>Everything the notch is doing right now, most important first.</summary>
+    private IReadOnlyList<NotchActivity> CurrentActivities()
+    {
+        var list = new List<NotchActivity>();
+        if (_ringingCall != null)
+            list.Add(new NotchActivity(NotchActivity.Call, 100, _ringingCall.Title, $"Incoming call · {_ringingCall.AppName}",
+                Color.FromRgb(0x30, 0xD1, 0x58)));
+        if (_notchTimer.State == TimerState.Finished)
+            list.Add(new NotchActivity(NotchActivity.Timer, 90, "Time's up", "Timer finished", Color.FromRgb(0xFF, 0x9F, 0x0A)));
+        if (_isNotificationAlertActive && _currentNotification != null)
+            list.Add(new NotchActivity(NotchActivity.Notification, 70, _currentNotification.DisplayTitle,
+                _currentNotification.AppName, Color.FromRgb(0x0A, 0x84, 0xFF)));
+        if (_notchTimer.State is TimerState.Running or TimerState.Paused)
+            list.Add(new NotchActivity(NotchActivity.Timer, 60, $"Timer {NotchTimer.Format(_notchTimer.Remaining)}",
+                _notchTimer.State == TimerState.Paused ? "Paused" : "Running", Color.FromRgb(0xFF, 0x9F, 0x0A)));
+        if (HasUpcomingEvent && _calendar.Current is { } upcoming)
+            list.Add(new NotchActivity(NotchActivity.Calendar, 55, upcoming.Title,
+                $"In {Math.Max(0, Math.Ceiling((upcoming.Start - DateTime.Now).TotalMinutes))} min", Color.FromRgb(0x64, 0xD2, 0xFF)));
+        if (HasTransfers)
+        {
+            var lead = _transferList[0];
+            string title = _transferList.Count > 1 ? $"{_transferList.Count} transfers" : lead.Name;
+            string detail = lead.IsDone ? "Done"
+                : lead.Progress is { } p ? $"{Math.Floor(p * 100):0}% · {TransferView.FormatSpeed(lead.BytesPerSecond)}"
+                : TransferView.FormatSpeed(lead.BytesPerSecond);
+            list.Add(new NotchActivity(NotchActivity.Transfer, 45, title, detail,
+                lead.Direction == TransferDirection.Upload ? Color.FromRgb(0xBF, 0x5A, 0xF2) : Color.FromRgb(0x0A, 0x84, 0xFF)));
+        }
+        if (_isBluetoothAlertActive && _activeBluetoothDevice is { } bt)
+            list.Add(new NotchActivity(NotchActivity.Bluetooth, 80, bt.Name,
+                bt.BatteryPercent is int pct ? $"Connected \u00B7 {pct}%" : "Connected", Color.FromRgb(0x0A, 0x84, 0xFF)));
+        if (IsMusicActive && _mediaManager?.CurrentTrack is { } track)
+            list.Add(new NotchActivity(NotchActivity.Media, 50,
+                string.IsNullOrWhiteSpace(track.Title) ? "Music" : track.Title,
+                string.IsNullOrWhiteSpace(track.Artist) ? "Playing" : track.Artist, Color.FromRgb(0xFF, 0x37, 0x5F)));
+        return list.OrderByDescending(a => a.Priority).ToList();
+    }
+
+    /// <summary>One dot for each activity beyond the one on show, up to three.</summary>
+    private void UpdateActivityDots()
+    {
+        _lastActivities = CurrentActivities();
+        int others = Math.Max(0, _lastActivities.Count - 1);
+        bool show = others > 0 && !_isExpanded && CompactView.Visibility == Visibility.Visible;
+        ActivityDots.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (!show) return;
+
+        ActivityDots.Children.Clear();
+        foreach (var activity in _lastActivities.Skip(1).Take(3))
+        {
+            ActivityDots.Children.Add(new System.Windows.Shapes.Ellipse
+            {
+                Width = 5, Height = 5, Margin = new Thickness(0, 1.5, 0, 1.5),
+                Fill = new SolidColorBrush(activity.Accent)
+            });
+        }
+    }
+
+    private void ActivityDots_Click(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        _showActivityList = !_showActivityList;
+        if (_showActivityList) _activityListTimer?.Start();
+        else _activityListTimer?.Stop();
+        UpdateCompactViewVisibility();
+    }
+
+    private void OnActivityChosen(string key)
+    {
+        _showActivityList = false;
+        _activityListTimer?.Stop();
+        switch (key)
+        {
+            case NotchActivity.Call:
+                break; // the call card is already on screen
+            case NotchActivity.Bluetooth:
+                break; // the connection card is already on screen
+            case NotchActivity.Timer:
+                SetTimerHover(true);
+                break;
+            case NotchActivity.Notification:
+                ExpandDock(IslandCategory.AppNotification, fromHover: false);
+                break;
+            case NotchActivity.Media:
+                ExpandDock(IslandCategory.MediaPlayback, fromHover: false);
+                break;
+            case NotchActivity.Calendar:
+                OpenUpcomingEvent();
+                break;
+            case NotchActivity.Transfer:
+                ExpandDock(IslandCategory.BackgroundTransfers, fromHover: false);
+                break;
+        }
+        UpdateCompactViewVisibility();
+    }
+
+    #endregion
+
+    #region Incoming calls
+
+    private IslandNotification? _ringingCall;
+    private bool _callBusy;
+
+    private void ShowRingingCall(IslandNotification call)
+    {
+        _ringingCall = call;
+        _showActivityList = false;
+        if (_isExpanded) CollapseDock();
+        CompactCallView.Show(call, AcceptLabelFor(call), "Decline");
+        ShowDockSmooth();
+        WindowHelper.EnsureTopMost(this);
+        UpdateCompactViewVisibility();
+    }
+
+    /// <summary>The call ends when Windows removes its notification (answered, declined or missed).</summary>
+    private void SyncRingingCall()
+    {
+        if (_ringingCall == null || _callBusy) return;
+        var current = _notificationService.ActiveNotifications.FirstOrDefault(n => n.Id == _ringingCall.Id);
+        if (current == null || !current.IsRinging)
+        {
+            _ringingCall = null;
+            UpdateCompactViewVisibility();
+            return;
+        }
+        if (!ReferenceEquals(current, _ringingCall))
+        {
+            _ringingCall = current;
+            CompactCallView.Show(current, AcceptLabelFor(current), "Decline");
+        }
+    }
+
+    private static void OpenPhoneLink()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\Microsoft.YourPhone_8wekyb3d8bbwe!App") { UseShellExecute = false });
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Couldn't open Phone Link: {ex.Message}");
+        }
+    }
+
+    private static string AcceptLabelFor(IslandNotification call) =>
+        call.ActionLabels.FirstOrDefault(l => l.StartsWith("Accept", StringComparison.OrdinalIgnoreCase)) ?? "Accept";
+
+    private async void OnCallAction(bool accept)
+    {
+        if (_ringingCall is not { } call || _callBusy) return;
+        _callBusy = true;
+        CompactCallView.SetBusy(true);
+        CompactCallView.SetStatus(accept ? "Accepting…" : "Declining…");
+
+        // Phone Link names the buttons "Accept on PC" and "Decline"; the others are fallbacks.
+        string[] labels = accept
+            ? new[] { AcceptLabelFor(call), "Accept on PC", "Accept", "Answer" }.Distinct().ToArray()
+            : new[] { "Decline", "Hang up", "Reject" };
+        var (pressed, _) = await Task.Run(() => ToastAutomation.Press(call.AppName, call.Title, labels));
+        _callBusy = false;
+
+        if (!pressed)
+        {
+            // Phone Link calls are not listed in Notification Center while they ring, so their
+            // buttons cannot be reached. Phone Link itself takes the call, so open it there.
+            if (call.AppName.Contains("Phone", StringComparison.OrdinalIgnoreCase))
+            {
+                OpenPhoneLink();
+                CompactCallView.SetBusy(false);
+                CompactCallView.SetStatus(accept ? "Answer in Phone Link" : "Decline in Phone Link");
+                App.Log($"Opened Phone Link for the call from '{call.Title}' (buttons not reachable)");
+                return;
+            }
+            CompactCallView.SetBusy(false);
+            CompactCallView.SetStatus("Couldn't press that. Answer in the app.");
+            return;
+        }
+        CompactCallView.SetStatus(accept ? "Accepted ✓" : "Declined");
+        await Task.Delay(900);
+        if (_ringingCall?.Id == call.Id)
+        {
+            // Windows normally removes the call's notification; the card should not outlive it.
+            _ringingCall = null;
+            UpdateCompactViewVisibility();
+        }
+    }
+
+    #endregion
+
     #region Calendar events
 
     private void OnCalendarChanged()
@@ -3779,6 +3899,29 @@ public partial class MainWindow : Window
         await _mediaManager.NextAsync();
     }
 
+    /// <summary>Position, duration and the bar that shows how far through the track playback is.</summary>
+    private void UpdateMediaProgress()
+    {
+        if (ViewMediaPlayback.Visibility != Visibility.Visible || _mediaManager?.CurrentTrack is not { } track) return;
+        TimeSpan duration = track.Duration > TimeSpan.Zero ? track.Duration : TimeSpan.FromSeconds(1);
+        TimeSpan position = _mediaManager.GetLivePosition();
+        if (position < TimeSpan.Zero) position = TimeSpan.Zero;
+        if (position > duration) position = duration;
+        double fraction = position / duration;
+
+        ExpandedProgressDone.Width = new GridLength(Math.Max(0.0001, fraction), GridUnitType.Star);
+        ExpandedProgressLeft.Width = new GridLength(Math.Max(0.0001, 1 - fraction), GridUnitType.Star);
+        ExpandedElapsedText.Text = FormatMediaTime(position);
+        ExpandedRemainingText.Text = "-" + FormatMediaTime(duration - position);
+    }
+
+    private static string FormatMediaTime(TimeSpan time)
+    {
+        int total = (int)Math.Max(0, time.TotalSeconds);
+        int hours = total / 3600, minutes = total / 60 % 60, seconds = total % 60;
+        return hours > 0 ? $"{hours}:{minutes:00}:{seconds:00}" : $"{minutes}:{seconds:00}";
+    }
+
     private void CollapseButton_Click(object sender, RoutedEventArgs e)
     {
         _isPinned = false;
@@ -3871,6 +4014,12 @@ public partial class MainWindow : Window
 
         _calendar.CaptureReminder($"{notif.AppName} {notif.AppId}", notif.Title, notif.Message);
 
+        if (notif.IsRinging)
+        {
+            ShowRingingCall(notif);
+            return;
+        }
+
         // Don't hijack with notifications from media apps when media track updates (handled natively by media controls)
         if (notif.AppType == KnownNotificationApp.Spotify ||
             notif.AppType == KnownNotificationApp.AppleMusic ||
@@ -3900,7 +4049,6 @@ public partial class MainWindow : Window
             _currentNotification = notif;
             _isNotificationAlertActive = true;
             _autoCollapseTimer.Stop();
-            _bluetoothHoverCollapseTimer.Stop();
             _expandedByHover = false;
             UpdateNotificationUI(notif);
             _activeCategory = IslandCategory.AppNotification;
@@ -3937,13 +4085,14 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             if (!_settingsService.Current.EnableNotifications) return;
+            SyncRingingCall();
             if (!_isNotificationAlertActive)
             {
                 _currentNotification = null;
             }
             else
             {
-                _currentNotification = _notificationService.LatestNotification;
+                _currentNotification = _notificationService.ActiveNotifications.LastOrDefault(n => !n.IsRinging);
                 if (_currentNotification != null)
                 {
                     UpdateNotificationUI(_currentNotification);
@@ -4004,6 +4153,8 @@ public partial class MainWindow : Window
         // visual tree during a background refresh drops hover and mouse capture.
         FrameworkElement? nextView = true switch
         {
+            _ when _ringingCall != null => CompactCallView,
+            _ when _showActivityList => CompactActivityList,
             _ when IsTimerUrgent => CompactTimerView,
             _ when _isUnlockAlertActive => CompactUnlockView,
             _ when _isSilentRingAlertActive => CompactSilentRingView,
@@ -4011,7 +4162,7 @@ public partial class MainWindow : Window
             _ when _isPowerModeAlertActive => CompactPowerModeView,
             _ when _isDndAlertActive => CompactDndView,
             _ when _isNightModeAlertActive => CompactNightModeView,
-            _ when _isBluetoothAlertActive => CompactBluetoothView,
+            _ when _isBluetoothAlertActive => CompactBluetoothCard,
             _ when _isWifiAlertActive && IsWifiActivityActive => CompactWifiView,
             _ when _isNotificationAlertActive && _currentNotification != null => CompactNotificationView,
             _ when IsSplitActive => SplitLeadingMediaView,
@@ -4019,6 +4170,7 @@ public partial class MainWindow : Window
             _ when HasUpcomingEvent => CompactCalendarView,
             _ when IsMusicActive => CompactMediaView,
             _ when _clipboardFeedbackTimer.IsEnabled => CompactClipboardFeedback,
+            _ when HasTransfers => CompactTransferView,
             _ when _shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard => CompactShelfView,
             _ => null
         };
@@ -4029,6 +4181,9 @@ public partial class MainWindow : Window
         }
 
         if (nextView == CompactTimerView) ShowTimerPanel();
+        if (nextView == CompactTransferView) CompactTransferView.ShowCompact(_transferList[0]);
+        UpdateActivityDots();
+        if (nextView == CompactActivityList) CompactActivityList.Show(_lastActivities);
 
         if (nextView == CompactCalendarView)
             CompactCalendarView.Show(_calendar.Current!, _isEventHovered);
@@ -4255,7 +4410,7 @@ public partial class MainWindow : Window
                 RenderNotificationActions(notif);
                 break;
             case ToastReplyResult.NotFound:
-                ShowNotificationStatus("Windows no longer has this notification. Open the app to reply.", "#FF9F0A");
+                ShowNotificationStatus("Couldn't reach this message in Windows to reply. Open the app to reply.", "#FF9F0A");
                 break;
             default:
                 ShowNotificationStatus("Couldn't send that. Try again, or open the app.", "#FF9F0A");
@@ -4316,6 +4471,15 @@ public partial class MainWindow : Window
         Dispatcher.Invoke(() =>
         {
             ExpandedLyricsButton.Visibility = hasLyrics ? Visibility.Visible : Visibility.Collapsed;
+            bool stripWasVisible = ExpandedLyricStrip.Visibility == Visibility.Visible;
+            ExpandedLyricStrip.Visibility = hasLyrics ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasLyrics)
+            {
+                ExpandedLyricCurrent.Text = "";
+                ExpandedLyricNext.Text = "";
+            }
+            if (stripWasVisible != hasLyrics && _isExpanded && _activeCategory == IslandCategory.MediaPlayback)
+                ResizeExpandedDock();
             if (!hasLyrics && _activeCategory == IslandCategory.LiveLyrics)
             {
                 if (IslandContainer.IsMouseOver)
@@ -4402,11 +4566,39 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Eases an element in: a fade from <paramref name="fromOpacity"/>, and an optional rise from below.</summary>
+    private static void FadeInElement(FrameworkElement element, int milliseconds, double fromOpacity, double riseFrom)
+    {
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        element.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(fromOpacity, 1, TimeSpan.FromMilliseconds(milliseconds))
+        {
+            EasingFunction = ease
+        });
+        if (riseFrom != 0)
+        {
+            if (element.RenderTransform is not System.Windows.Media.TranslateTransform)
+                element.RenderTransform = new System.Windows.Media.TranslateTransform();
+            element.RenderTransform.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty,
+                new System.Windows.Media.Animation.DoubleAnimation(riseFrom, 0, TimeSpan.FromMilliseconds(milliseconds))
+                {
+                    EasingFunction = ease
+                });
+        }
+    }
+
     private void OnLyricsActiveLineChanged(string prev, string curr, string next, string nextPlusOne, int newIdx, int oldIdx)
     {
         Dispatcher.Invoke(() =>
         {
             string cleanCurr = string.IsNullOrWhiteSpace(curr) ? "♪ Music ♪" : curr;
+            // The music card shows the line being sung and the one after it.
+            if (ExpandedLyricCurrent.Text != cleanCurr)
+            {
+                // The new line rises up into place while the old one fades, so the words move with the singing.
+                ExpandedLyricCurrent.Text = cleanCurr;
+                FadeInElement(ExpandedLyricCurrent, 240, 0.35, 7);
+            }
+            ExpandedLyricNext.Text = string.IsNullOrWhiteSpace(next) ? "" : next;
 
             if (_activeCategory != IslandCategory.LiveLyrics || ViewLiveLyrics.Visibility != Visibility.Visible || oldIdx == -2)
             {

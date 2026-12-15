@@ -120,6 +120,7 @@ public class LyricsService
     private Func<TimeSpan>? _positionProvider;
     private Func<bool>? _isPlayingProvider;
 
+
     private double _leadTimeMs = 680.0; // Calibrated 680ms lead time compensates for WASAPI output buffer & Bluetooth latency
     public double LeadTimeMs
     {
@@ -170,9 +171,10 @@ public class LyricsService
         _syncTimer.Stop();
     }
 
-    public void LoadTrack(string artist, string title, TimeSpan duration, bool isPlaying, bool isBrowser = false)
+    public void LoadTrack(string artist, string title, TimeSpan duration, bool isPlaying, bool isBrowser = false, bool durationKnown = true, string albumTitle = "", bool strict = false)
     {
-        if (isBrowser || string.IsNullOrWhiteSpace(title))
+        // Lyrics are for audio only: a video's timing (its intro, its cut) does not match the song's lyric timings.
+        if (isBrowser || string.IsNullOrWhiteSpace(title) || IsVideoTitle(title) || IsVideoTitle(artist) || IsVideoTitle(albumTitle))
         {
             _cts?.Cancel();
             _cts = null;
@@ -189,7 +191,8 @@ public class LyricsService
 
         string cleanTitle = CleanTrackTitle(title);
         string cleanArtist = CleanArtistName(artist);
-        string key = $"{cleanArtist}|{cleanTitle}";
+        // Browser tracks (YouTube and the web players) need an exact match, so they never share a cache entry with apps.
+        string key = (strict ? "strict|" : string.Empty) + $"{cleanArtist}|{cleanTitle}";
 
         if (string.Equals(_currentTrackKey, key, StringComparison.OrdinalIgnoreCase))
         {
@@ -218,7 +221,11 @@ public class LyricsService
             return;
         }
 
+        // A new song starts with no lyrics: the previous song's lines must not stay on screen while this one loads.
         _cts?.Cancel();
+        _currentLyrics = null;
+        _dispatcher.Invoke(() => LyricsAvailabilityChanged?.Invoke(false));
+
         _cts = new CancellationTokenSource();
         var token = _cts.Token;
 
@@ -226,9 +233,19 @@ public class LyricsService
         {
             try
             {
-                var lyrics = await FetchLyricsFromLrclibAsync(cleanArtist, cleanTitle, duration, token);
+                // A timeout or server error is retried a few times; only a real "no such song" is remembered.
+                FetchOutcome outcome = new(null, true);
+                int[] waitsMs = { 0, 2500, 7000 };
+                for (int attempt = 0; attempt < waitsMs.Length; attempt++)
+                {
+                    if (waitsMs[attempt] > 0) await Task.Delay(waitsMs[attempt], token);
+                    if (token.IsCancellationRequested) return;
+                    outcome = await FetchLyricsFromLrclibAsync(cleanArtist, cleanTitle, duration, durationKnown, strict, token);
+                    if (outcome.Lyrics != null || !outcome.NetworkFailed) break;
+                }
                 if (token.IsCancellationRequested) return;
 
+                var lyrics = outcome.Lyrics;
                 if (lyrics != null && lyrics.Lines.Count > 0)
                 {
                     _cache[key] = lyrics;
@@ -243,8 +260,10 @@ public class LyricsService
                 }
                 else
                 {
-                    // Negative cache: no lyrics available for this song
-                    _cache[key] = null;
+                    // Remember "no lyrics" only for a complete answer. A miss from a network failure, or from a lookup
+                    // made before the length was known, is retried on the next track event.
+                    if (!outcome.NetworkFailed && durationKnown) _cache[key] = null;
+                    else _currentTrackKey = string.Empty;
                     _dispatcher.Invoke(() =>
                     {
                         if (token.IsCancellationRequested) return;
@@ -253,12 +272,13 @@ public class LyricsService
                     });
                 }
             }
+            catch (OperationCanceledException) { }
             catch (Exception ex)
             {
                 App.Log($"LyricsService fetch error: {ex.Message}");
                 if (!token.IsCancellationRequested)
                 {
-                    _cache[key] = null;
+                    _currentTrackKey = string.Empty;
                     _dispatcher.Invoke(() =>
                     {
                         if (token.IsCancellationRequested) return;
@@ -267,7 +287,7 @@ public class LyricsService
                     });
                 }
             }
-        }, token);
+        });
     }
 
     public void SetCustomLyrics(string artist, string title, string lrcText)
@@ -321,100 +341,194 @@ public class LyricsService
         ActiveLineChanged?.Invoke(prev, curr, next, nextPlusOne, idx, -2);
     }
 
-    private static async Task<ParsedLyrics?> FetchLyricsFromLrclibAsync(string artist, string title, TimeSpan duration, CancellationToken ct)
+    /// <summary>How far a version's length may differ from the track's before its timing is not trusted.</summary>
+    private const double MaxLengthGapSeconds = 4.0;
+
+    private static double LengthGap(JsonElement item, double trackSeconds)
     {
+        if (trackSeconds <= 0) return 0;
+        if (!item.TryGetProperty("duration", out var d) || d.ValueKind != JsonValueKind.Number) return double.MaxValue;
+        return Math.Abs(d.GetDouble() - trackSeconds);
+    }
+
+    private static bool LengthMatches(JsonElement item, double trackSeconds) =>
+        trackSeconds <= 0 || !item.TryGetProperty("duration", out _) || LengthGap(item, trackSeconds) <= MaxLengthGapSeconds;
+
+    private sealed record FetchOutcome(ParsedLyrics? Lyrics, bool NetworkFailed);
+
+    /// <summary>One lrclib request. A 404 or an empty answer is a real "nothing here"; a timeout or server error is a failure worth retrying.</summary>
+    private static async Task<(List<JsonElement> Items, bool Failed)> QueryLrclibAsync(string url, CancellationToken ct)
+    {
+        var items = new List<JsonElement>();
         try
         {
-            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            linkedCts.CancelAfter(TimeSpan.FromMilliseconds(2500)); // Fast 2.5s maximum timeout
-            var token = linkedCts.Token;
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            linked.CancelAfter(TimeSpan.FromSeconds(6));
+            using var resp = await _httpClient.GetAsync(url, linked.Token);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return (items, false);
+            if (!resp.IsSuccessStatusCode) return (items, true);
 
-            // 1. Direct GET without strict duration (super fast ~200ms and avoids 404 duration mismatches)
-            string directUrl = $"https://lrclib.net/api/get?artist_name={Uri.EscapeDataString(artist)}&track_name={Uri.EscapeDataString(title)}";
-
-            using var directResp = await _httpClient.GetAsync(directUrl, token);
-            if (directResp.IsSuccessStatusCode)
+            string json = await resp.Content.ReadAsStringAsync(linked.Token);
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
             {
-                string json = await directResp.Content.ReadAsStringAsync(token);
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
-
-                // Check instrumental
-                if (root.TryGetProperty("instrumental", out var instProp) && instProp.ValueKind == JsonValueKind.True)
-                {
-                    return null;
-                }
-
-                string synced = root.TryGetProperty("syncedLyrics", out var sp) && sp.ValueKind == JsonValueKind.String ? sp.GetString() ?? string.Empty : string.Empty;
-                string plain = root.TryGetProperty("plainLyrics", out var pp) && pp.ValueKind == JsonValueKind.String ? pp.GetString() ?? string.Empty : string.Empty;
-
-                if (!string.IsNullOrWhiteSpace(synced))
-                {
-                    var parsed = ParseLrc(synced, artist, title);
-                    if (parsed.Lines.Count > 0) return parsed;
-                }
-                if (!string.IsNullOrWhiteSpace(plain))
-                {
-                    var parsed = ParsePlainLyrics(plain, artist, title, duration);
-                    if (parsed.Lines.Count > 0) return parsed;
-                }
+                foreach (var e in doc.RootElement.EnumerateArray()) items.Add(e.Clone());
             }
-
-            // 2. Search Fallback (if direct get was 404 or lacked lyrics)
-            string searchUrl = $"https://lrclib.net/api/search?q={Uri.EscapeDataString(artist + " " + title)}";
-            using var searchResp = await _httpClient.GetAsync(searchUrl, token);
-            if (searchResp.IsSuccessStatusCode)
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
             {
-                string json = await searchResp.Content.ReadAsStringAsync(token);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
-                {
-                    JsonElement? bestSynced = null;
-                    JsonElement? bestPlain = null;
-
-                    foreach (var item in doc.RootElement.EnumerateArray())
-                    {
-                        if (item.TryGetProperty("instrumental", out var ip) && ip.ValueKind == JsonValueKind.True)
-                        {
-                            continue;
-                        }
-
-                        if (item.TryGetProperty("syncedLyrics", out var sp) && sp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sp.GetString()))
-                        {
-                            bestSynced = item;
-                            break;
-                        }
-                        if (bestPlain == null && item.TryGetProperty("plainLyrics", out var pp) && pp.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(pp.GetString()))
-                        {
-                            bestPlain = item;
-                        }
-                    }
-
-                    if (bestSynced.HasValue)
-                    {
-                        string s = bestSynced.Value.GetProperty("syncedLyrics").GetString()!;
-                        var parsed = ParseLrc(s, artist, title);
-                        if (parsed.Lines.Count > 0) return parsed;
-                    }
-                    if (bestPlain.HasValue)
-                    {
-                        string p = bestPlain.Value.GetProperty("plainLyrics").GetString()!;
-                        var parsed = ParsePlainLyrics(p, artist, title, duration);
-                        if (parsed.Lines.Count > 0) return parsed;
-                    }
-                }
+                items.Add(doc.RootElement.Clone());
             }
+            return (items, false);
         }
         catch (OperationCanceledException)
         {
-            // Fast timeout or track changed
+            return (items, !ct.IsCancellationRequested);
         }
         catch (Exception ex)
         {
             App.Log($"LRCLIB query failed: {ex.Message}");
+            return (items, true);
+        }
+    }
+
+    private static string? StringProp(JsonElement item, string name) =>
+        item.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    private static bool IsInstrumental(JsonElement item) =>
+        item.TryGetProperty("instrumental", out var ip) && ip.ValueKind == JsonValueKind.True;
+
+    /// <summary>The names the same song may be listed under: with and without its bracketed or dashed part.</summary>
+    private static List<string> TitleVariants(string title)
+    {
+        var list = new List<string>();
+        void Add(string s)
+        {
+            s = s.Trim();
+            if (s.Length > 0 && !list.Contains(s, StringComparer.OrdinalIgnoreCase)) list.Add(s);
+        }
+        Add(title);
+        Add(Regex.Replace(title, @"\s*[\(\[][^\)\]]*[\)\]]\s*$", ""));
+        Add(Regex.Replace(title, @"\s*[\(\[][^\)\]]*[\)\]]", ""));
+        Add(Regex.Replace(title, @"\s+-\s+.*$", ""));
+        return list;
+    }
+
+    private static readonly Regex VideoTitleRegex = new(
+        @"(\b(official\s*(music\s*)?video|music\s*video|lyrics?\s*video|visuali[sz]er|official\s*mv|mv)\b)|([\(\[]\s*video\s*[\)\]])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>True for a music video, lyric video or visualizer, judged from the title the player reports.</summary>
+    public static bool IsVideoTitle(string title) => !string.IsNullOrWhiteSpace(title) && VideoTitleRegex.IsMatch(title);
+
+    private static string NormName(string s) => new string(s.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+    /// <summary>True when two artist or song names plausibly refer to the same thing: "Taylor Swift" and "TaylorSwift", "Mine" and "Mine (Taylor's Version)".</summary>
+    private static bool NameMatches(string want, string got)
+    {
+        string a = NormName(want), b = NormName(got);
+        if (a.Length == 0 || b.Length == 0) return false;
+        if (a == b) return true;
+        return Math.Min(a.Length, b.Length) >= 3 && (a.Contains(b, StringComparison.Ordinal) || b.Contains(a, StringComparison.Ordinal));
+    }
+
+    private static async Task<FetchOutcome> FetchLyricsFromLrclibAsync(string artist, string title, TimeSpan duration, bool durationKnown, bool strict, CancellationToken ct)
+    {
+        double seconds = durationKnown ? duration.TotalSeconds : 0;
+        // Strict (browser) tracks need a known length to prove the lyric timing belongs to this exact recording.
+        if (strict && seconds <= 0) return new FetchOutcome(null, false);
+        bool failed = false;
+        var seen = new HashSet<int>();
+        var synced = new List<(JsonElement Item, double Gap)>();
+
+        // Keeps only time-coded results that are really this song: the artist and song name must match what was asked for.
+        void Collect(List<JsonElement> items, string wantArtist, string wantTitle)
+        {
+            foreach (var item in items)
+            {
+                if (IsInstrumental(item)) continue;
+                string? lrc = StringProp(item, "syncedLyrics");
+                if (string.IsNullOrWhiteSpace(lrc)) continue;
+                int id = item.TryGetProperty("id", out var idp) && idp.ValueKind == JsonValueKind.Number ? idp.GetInt32() : -1;
+                if (id >= 0 && !seen.Add(id)) continue;
+
+                string? an = StringProp(item, "artistName");
+                string? tn = StringProp(item, "trackName") ?? StringProp(item, "name");
+                if (strict && string.IsNullOrEmpty(an)) continue;
+                if (!string.IsNullOrEmpty(wantArtist) && an != null && !NameMatches(wantArtist, an)) continue;
+                if (tn != null && !NameMatches(wantTitle, tn)) continue;
+
+                synced.Add((item, LengthGap(item, seconds)));
+            }
         }
 
-        return null;
+        bool HaveGood() => synced.Any(c => seconds <= 0 || c.Gap <= MaxLengthGapSeconds);
+
+        // Pairs of (artist, song) to try. A YouTube title is often "Artist - Song" with a channel name as the artist.
+        var pairs = new List<(string A, string T)> { (artist, title) };
+        int dash = title.IndexOf(" - ", StringComparison.Ordinal);
+        if (dash > 0)
+        {
+            string left = title[..dash].Trim(), right = title[(dash + 3)..].Trim();
+            if (right.Length > 0)
+            {
+                pairs.Add((left, right));
+                if (artist.Length > 0) pairs.Add((artist, right));
+            }
+        }
+
+        foreach (var (a0, t0) in pairs)
+        {
+            foreach (var t in TitleVariants(t0))
+            {
+                if (HaveGood() || ct.IsCancellationRequested) break;
+                string tn = Uri.EscapeDataString(t);
+                if (a0.Length > 0)
+                {
+                    string a = Uri.EscapeDataString(a0);
+                    string dq = seconds > 0 ? $"&duration={(int)Math.Round(seconds)}" : string.Empty;
+
+                    // The exact version by name and length, then by name alone.
+                    var (g1, f1) = await QueryLrclibAsync($"https://lrclib.net/api/get?artist_name={a}&track_name={tn}{dq}", ct);
+                    failed |= f1; Collect(g1, a0, t);
+                    if (!HaveGood() && seconds > 0)
+                    {
+                        var (g2, f2) = await QueryLrclibAsync($"https://lrclib.net/api/get?artist_name={a}&track_name={tn}", ct);
+                        failed |= f2; Collect(g2, a0, t);
+                    }
+                    if (!HaveGood())
+                    {
+                        var (s1, fs1) = await QueryLrclibAsync($"https://lrclib.net/api/search?artist_name={a}&track_name={tn}", ct);
+                        failed |= fs1; Collect(s1, a0, t);
+                    }
+                }
+                if (!HaveGood())
+                {
+                    var (s2, fs2) = await QueryLrclibAsync($"https://lrclib.net/api/search?q={Uri.EscapeDataString((a0 + " " + t).Trim())}", ct);
+                    failed |= fs2; Collect(s2, a0, t);
+                }
+            }
+            if (HaveGood() || ct.IsCancellationRequested) break;
+        }
+
+        // Last resort: the song name alone, matched by name and length. Covers channel-style artist names.
+        if (!HaveGood() && !strict && !ct.IsCancellationRequested)
+        {
+            var (s3, f3) = await QueryLrclibAsync($"https://lrclib.net/api/search?track_name={Uri.EscapeDataString(pairs[^1].T)}", ct);
+            failed |= f3; Collect(s3, string.Empty, pairs[^1].T);
+        }
+
+        if (ct.IsCancellationRequested) return new FetchOutcome(null, false);
+
+        // Only a version whose length matches the playing track is used.
+        var ordered = synced.OrderBy(c => c.Gap).ToList();
+        var pick = ordered.FirstOrDefault(c => seconds <= 0 || c.Gap <= MaxLengthGapSeconds);
+        // No nearby-length fallback: a version of a different length (a video, a remix, a longer cut) is timed differently.
+        if (pick.Item.ValueKind != JsonValueKind.Undefined)
+        {
+            var parsed = ParseLrc(StringProp(pick.Item, "syncedLyrics")!, artist, title);
+            if (parsed.Lines.Count > 0) return new FetchOutcome(parsed, false);
+        }
+        return new FetchOutcome(null, failed);
     }
 
     private static ParsedLyrics ParseLrc(string lrcText, string artist, string title)
@@ -457,45 +571,18 @@ public class LyricsService
         return result;
     }
 
-    private static ParsedLyrics ParsePlainLyrics(string plainText, string artist, string title, TimeSpan duration)
-    {
-        var result = new ParsedLyrics
-        {
-            Artist = artist,
-            Title = title,
-            IsSynced = false
-        };
-
-        var rawLines = plainText.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
-                                .Select(l => l.Trim())
-                                .Where(l => !string.IsNullOrWhiteSpace(l))
-                                .ToList();
-
-        if (rawLines.Count == 0) return result;
-
-        double totalSec = duration.TotalSeconds > 10 ? duration.TotalSeconds : 180.0;
-        double startSec = Math.Min(10.0, totalSec * 0.05);
-        double endSec = Math.Max(startSec + 10.0, totalSec * 0.95);
-        double step = (endSec - startSec) / Math.Max(1, rawLines.Count);
-
-        for (int i = 0; i < rawLines.Count; i++)
-        {
-            var t = TimeSpan.FromSeconds(startSec + i * step);
-            result.Lines.Add(new LyricLine(t, rawLines[i]));
-        }
-
-        return result;
-    }
-
     private static string CleanTrackTitle(string title)
     {
         if (string.IsNullOrWhiteSpace(title)) return string.Empty;
 
         string t = title;
-        t = Regex.Replace(t, @"\s*[\(\[](feat\.|ft\.|featuring).*?[\)\]]", "", RegexOptions.IgnoreCase);
+        t = Regex.Replace(t, @"\s*[\(\[](feat\.|ft\.|featuring|from|with|prod\.?)\b.*?[\)\]]", "", RegexOptions.IgnoreCase);
         t = Regex.Replace(t, @"\s*[\(\[](remastered|remaster|deluxe|bonus|expanded|anniversary|live).*?[\)\]]", "", RegexOptions.IgnoreCase);
         t = Regex.Replace(t, @"\s*[\(\[](official\s*(music\s*)?video|official\s*audio|lyric\s*video)[\)\]]", "", RegexOptions.IgnoreCase);
         t = Regex.Replace(t, @"\s*-\s*(single|ep|deluxe|remastered).*$", "", RegexOptions.IgnoreCase);
+        // Web players append their site name: "Song | Spotify", "Song - YouTube Music", "Song - SoundCloud".
+        t = Regex.Replace(t, @"\s*[\|\u2013\u2014-]\s*(spotify|youtube music|youtube|soundcloud|tidal|deezer|apple music|amazon music|music\.apple\.com|open\.spotify\.com)\s*$", "", RegexOptions.IgnoreCase);
+        t = Regex.Replace(t, @"\s*\|.*$", "");
         return t.Trim();
     }
 
@@ -504,6 +591,8 @@ public class LyricsService
         if (string.IsNullOrWhiteSpace(artist)) return string.Empty;
 
         string a = artist;
+        // Apple Music reports "Artist — Title - Single" in the artist field: keep the artist.
+        a = Regex.Split(a, @"\s[\u2014\u2013\u2022|]\s")[0];
         int commaIdx = a.IndexOfAny(new[] { ',', ';', '&' });
         if (commaIdx > 0)
         {
@@ -515,6 +604,10 @@ public class LyricsService
         {
             a = a.Substring(0, featIdx);
         }
+
+        // YouTube Music's auto-generated channels ("Artist - Topic") and VEVO channels.
+        a = Regex.Replace(a, @"\s*-\s*Topic$", "", RegexOptions.IgnoreCase);
+        a = Regex.Replace(a, @"VEVO$", "", RegexOptions.IgnoreCase);
 
         return a.Trim();
     }

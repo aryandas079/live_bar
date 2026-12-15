@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Media.Imaging;
 
 namespace WindowsLive.Models;
@@ -32,6 +34,29 @@ public class IslandNotification
     /// <summary>True or false once known from the pop-up or an attempt; null while unknown.</summary>
     public bool? SupportsReply { get; set; }
     public string? ReplyHint { get; set; }
+
+    /// <summary>
+    /// A call that is ringing now, from any app. Recognised by its wording, or by the Accept and
+    /// Decline buttons on its toast. Missed, ended and declined calls are not ringing.
+    /// </summary>
+    public bool IsRinging
+    {
+        get
+        {
+            string text = $"{Title} {Message}".ToLowerInvariant();
+            if (text.Contains("missed") || text.Contains("ended") || text.Contains("declined") ||
+                text.Contains("no answer") || text.Contains("voicemail") || text.Contains("call back"))
+                return false;
+
+            bool worded = text.Contains("incoming call") || text.Contains("incoming voice call") ||
+                          text.Contains("incoming video call") || text.Contains("incoming audio call") ||
+                          text.Contains("is calling") || text.Contains("calling you") || text.Contains("ringing");
+            bool buttons = ActionLabels.Any(l => l.StartsWith("Accept", StringComparison.OrdinalIgnoreCase)) &&
+                           ActionLabels.Any(l => l.StartsWith("Decline", StringComparison.OrdinalIgnoreCase) ||
+                                                 l.StartsWith("Reject", StringComparison.OrdinalIgnoreCase));
+            return worded || buttons;
+        }
+    }
     public string Title { get; set; } = "";
     public string Message { get; set; } = "";
     public BitmapImage? AppLogo { get; set; }

@@ -10,7 +10,7 @@ public enum IslandCategory
     HardwareVolumeBrightness,
     LiveClipboard,
     WindowSnapping,
-    BluetoothDevice,
     LiveLyrics,
     IdleClockWeather,
+    BackgroundTransfers,
 }

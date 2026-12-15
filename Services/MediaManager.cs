@@ -188,15 +188,12 @@ public class MediaManager
                 thumbnailImage = await LoadThumbnailAsync(props.Thumbnail);
             }
 
-            // If thumbnail was not ready yet, retry once after a brief delay
-            if (thumbnailImage == null && props != null)
+            // Same song as before and no picture yet: keep the one we had instead of blanking the card.
+            bool sameSong = string.Equals(_currentTrack.Title, props?.Title, StringComparison.Ordinal)
+                && string.Equals(_currentTrack.Artist, props?.Artist ?? string.Empty, StringComparison.Ordinal);
+            if (thumbnailImage == null && sameSong && _currentTrack.Thumbnail is BitmapImage previous)
             {
-                await Task.Delay(200);
-                var retryProps = await _currentSession.TryGetMediaPropertiesAsync();
-                if (retryProps?.Thumbnail != null)
-                {
-                    thumbnailImage = await LoadThumbnailAsync(retryProps.Thumbnail);
-                }
+                thumbnailImage = previous;
             }
 
             string rawSource = _currentSession.SourceAppUserModelId ?? "Media Player";
@@ -236,14 +233,50 @@ public class MediaManager
                 IsPlaying = isPlaying,
                 Position = GetLivePosition(),
                 Duration = (timeline?.EndTime ?? TimeSpan.Zero) == TimeSpan.Zero ? TimeSpan.FromMinutes(3) : timeline!.EndTime,
+                DurationKnown = (timeline?.EndTime ?? TimeSpan.Zero) != TimeSpan.Zero,
                 HasMedia = hasTitle || isPlaying
             };
 
             TrackChanged?.Invoke(_currentTrack);
+
+            // Apps often publish the cover a moment after the title: keep asking for it.
+            if (thumbnailImage == null && hasTitle)
+            {
+                _ = RetryThumbnailAsync(_currentSession, props!.Title, props.Artist ?? string.Empty);
+            }
         }
         catch
         {
             // Keep current
+        }
+    }
+
+    private int _thumbnailRetryId;
+
+    private async Task RetryThumbnailAsync(GlobalSystemMediaTransportControlsSession session, string title, string artist)
+    {
+        int id = ++_thumbnailRetryId;
+        int[] delays = { 400, 800, 1500, 2500, 4000, 6000 };
+        foreach (int delay in delays)
+        {
+            await Task.Delay(delay);
+            if (id != _thumbnailRetryId || session != _currentSession) return;
+            try
+            {
+                var props = await session.TryGetMediaPropertiesAsync();
+                if (props == null || props.Title != title) return;
+                if (props.Thumbnail == null) continue;
+                var image = await LoadThumbnailAsync(props.Thumbnail);
+                if (image == null) continue;
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    if (id != _thumbnailRetryId || _currentTrack.Title != title) return;
+                    _currentTrack.Thumbnail = image;
+                    TrackChanged?.Invoke(_currentTrack);
+                });
+                return;
+            }
+            catch { }
         }
     }
 
@@ -319,7 +352,16 @@ public class MediaManager
 
             if (timeline != null)
             {
+                bool wasKnown = _currentTrack.DurationKnown;
                 SynchronizeTimeline(timeline.Position, timeline.LastUpdatedTime, timeline.EndTime, isPlaying);
+
+                // Some players report the length only with the timeline, after the title. Tell the lyric lookup
+                // now, or it keeps the "length unknown" answer and never tries again for this song.
+                if (!wasKnown && timeline.EndTime > TimeSpan.Zero)
+                {
+                    _currentTrack.DurationKnown = true;
+                    TrackChanged?.Invoke(_currentTrack);
+                }
             }
         }
         catch { }
@@ -451,9 +493,14 @@ public class MediaManager
         {
             try
             {
-                await _currentSession.TryChangePlaybackPositionAsync(position.Ticks);
+                // Some apps do not allow seeking; the log says which, so it can be checked.
+                bool accepted = await _currentSession.TryChangePlaybackPositionAsync(position.Ticks);
+                App.Log($"Seek to {position:mm\\:ss} in {_currentTrack.SourceApp}: {(accepted ? "accepted" : "refused by the app")}");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                App.Log($"Seek in {_currentTrack.SourceApp} failed: {ex.Message}");
+            }
         }
     }
 }

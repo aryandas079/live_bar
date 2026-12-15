@@ -61,7 +61,7 @@
                 </NavigationViewItem>
             </NavigationView.MenuItems>
 
-            <ScrollViewer Padding="28,16,28,28" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Padding="28,16,28,28" VerticalScrollBarVisibility="Hidden">
                 <StackPanel MaxWidth="760" Spacing="20">
                     <InfoBar x:Name="SettingsErrorBar" Severity="Error" Title="Settings were not saved" IsOpen="False" />
 
@@ -323,8 +323,21 @@
                                 <ToggleSwitch x:Name="ModMediaToggle" Header="Media Playback &amp; Live Lyrics" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModNotificationsToggle" Header="Notifications" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModTimerToggle" Header="Timer" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <ToggleSwitch x:Name="ModTransfersToggle" Header="Downloads &amp; Uploads" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                    <Button x:Name="ModTransfersInfoButton" Content="i" Width="30" Height="30" Padding="0" CornerRadius="15" VerticalAlignment="Bottom" ToolTipService.ToolTip="What the dropdown shows">
+                                        <Button.Flyout>
+                                            <Flyout>
+                                                <TextBlock TextWrapping="Wrap" MaxWidth="320" LineHeight="20"
+                                                           Text="The dropdown under the notch clock shows CPU, GPU, memory and CPU temperature, then any downloads and uploads. CPU and memory come from Windows performance counters. GPU shows a dash if Windows has no GPU counters. The temperature is the hottest sensor Windows reports. Many PCs report none, and it may not match the CPU core. Upload traffic is counted for the whole PC, because Windows does not say which app sends it." />
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
                                 <ToggleSwitch x:Name="ModBatteryToggle" Header="Battery &amp; Charging Alerts" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
-                                <ToggleSwitch x:Name="ModBluetoothToggle" Header="Bluetooth Device Connections" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <ToggleSwitch x:Name="ModBluetoothToggle" Header="Bluetooth Battery Card" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <ToggleSwitch x:Name="ModMonitorToggle" Header="System Monitor (CPU, GPU &amp; Memory)" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
+                                <ToggleSwitch x:Name="ModTempToggle" Header="CPU Temperature" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModWifiToggle" Header="Wi-Fi &amp; Hotspot Status" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModDragDropToggle" Header="Clipboard Drag &amp; Drop Shelf" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />
                                 <ToggleSwitch x:Name="ModWeatherToggle" Header="Idle Clock &amp; Weather" OnContent="Enabled" OffContent="Disabled" Toggled="SettingToggle_Toggled" />

@@ -278,6 +278,9 @@ public sealed partial class MainWindow : Window
             ModMediaToggle.IsOn = _settings.EnableMediaAndLyrics;
             ModNotificationsToggle.IsOn = _settings.EnableNotifications;
             ModTimerToggle.IsOn = _settings.EnableTimer;
+            ModTransfersToggle.IsOn = _settings.EnableTransfers;
+            ModMonitorToggle.IsOn = _settings.ShowSystemMonitor;
+            ModTempToggle.IsOn = _settings.ShowCpuTemperature;
             ModBatteryToggle.IsOn = _settings.EnableBatteryAndPower;
             ModBluetoothToggle.IsOn = _settings.EnableBluetooth;
             ModWifiToggle.IsOn = _settings.EnableWifi;
@@ -322,6 +325,9 @@ public sealed partial class MainWindow : Window
         _settings.EnableMediaAndLyrics = ModMediaToggle.IsOn;
         _settings.EnableNotifications = ModNotificationsToggle.IsOn;
         _settings.EnableTimer = ModTimerToggle.IsOn;
+        _settings.EnableTransfers = ModTransfersToggle.IsOn;
+        _settings.ShowSystemMonitor = ModMonitorToggle.IsOn;
+        _settings.ShowCpuTemperature = ModTempToggle.IsOn;
         _settings.EnableBatteryAndPower = ModBatteryToggle.IsOn;
         _settings.EnableBluetooth = ModBluetoothToggle.IsOn;
         _settings.EnableWifi = ModWifiToggle.IsOn;
@@ -607,7 +613,7 @@ public sealed partial class MainWindow : Window
         _isLoading = true;
         try
         {
-            foreach (var toggle in new[] { ModMediaToggle, ModNotificationsToggle, ModTimerToggle, ModBatteryToggle, ModBluetoothToggle, ModWifiToggle, ModDragDropToggle, ModWeatherToggle,
+            foreach (var toggle in new[] { ModMediaToggle, ModNotificationsToggle, ModTimerToggle, ModTransfersToggle, ModMonitorToggle, ModTempToggle, ModBatteryToggle, ModBluetoothToggle, ModWifiToggle, ModDragDropToggle, ModWeatherToggle,
                 ModSystemStatusToggle })
                 toggle.IsOn = true;
         }
