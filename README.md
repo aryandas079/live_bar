@@ -1,9 +1,10 @@
-<div align="center">
+<div align="center"> 
+  
+# LiveBar – Dynamic Desktop
 
-# Windows Live
+**Your desktop. More alive.**
 
-**A Dynamic Island for Windows.**
-
+A dynamic, customizable desktop companion for Windows 11. 
 Music, calls, timers and system activity, close at hand.
 
 <p>
@@ -11,8 +12,19 @@ Music, calls, timers and system activity, close at hand.
   <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat-square" alt="C# 14">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&amp;logo=dotnet&amp;logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-0078D4?style=flat-square" alt="WPF and WinUI 3">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache License 2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache License 2.0"></a> 
+  [![Release](https://img.shields.io/github/v/release/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/releases/latest)
+  [![Downloads](https://img.shields.io/github/downloads/aryandas079/live_bar/total)](https://github.com/aryandas079/live_bar/releases)
+  [![Stars](https://img.shields.io/github/stars/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/stargazers)
+  [![Issues](https://img.shields.io/github/issues/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/issues)
+  [![Last Commit](https://img.shields.io/github/last-commit/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/commits/main)
 </p>
+
+<p align="center">
+  <a href="https://github.com/aryandas079/live_bar/releases/latest">
+    <img src="https://img.shields.io/badge/Download-LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar">
+  </a>
+</p> 
 
 <p>
   <a href="#the-notch"><b>Explore</b></a> &nbsp; · &nbsp;
@@ -129,6 +141,17 @@ The overview panels above arrange the app's cards for presentation. Open an orig
 
 ## Get started
 
+### Download and install
+
+1. Visit the [latest release](https://github.com/aryandas079/live_bar/releases/latest).
+2. Download the x64 MSIX package.
+3. Open the package and follow the installation instructions.
+4. Launch LiveBar from the Start menu.
+
+For sideloaded packages, certificate trust may be required.
+Only trust certificates obtained from the official repository
+after verifying their authenticity. 
+
 ### Requirements
 
 | | Requirement |
@@ -146,7 +169,7 @@ dotnet restore .\WindowsLive.csproj
 dotnet run --project .\WindowsLive.csproj
 ```
 
-### Install for everyday use
+### Manual installation from source 
 
 Create the Release files, then run the installer.
 
@@ -228,15 +251,28 @@ Hardware detection, weather connectivity, calls and alarms also need live checks
 
 ## Community
 
-Bug reports, documentation improvements and pull requests are welcome.
+Help improve LiveBar by contributing, reporting bugs,
+suggesting features or sharing the project.
 
-| Contribute | Participate | Report a security issue |
-| :--- | :--- | :--- |
-| [Contribution guide](CONTRIBUTING.md) | [Code of Conduct](CODE_OF_CONDUCT.md) | [Security policy](SECURITY.md) |
+| Resource | Link |
+|---|---|
+| Report a bug | [GitHub Issues](https://github.com/aryandas079/live_bar/issues) |
+| Request a feature | [Feature Requests](https://github.com/aryandas079/live_bar/issues/new) |
+| Contribute | [Contribution Guide](CONTRIBUTING.md) |
+| Security | [Security Policy](SECURITY.md) |
+| Community guidelines | [Code of Conduct](CODE_OF_CONDUCT.md) |
 
----
+If you find LiveBar useful, consider starring the repository. 
+
+## Disclaimer
+
+LiveBar is an independently developed, open-source
+application. It is not affiliated with, endorsed by,
+or sponsored by Microsoft or Apple.
+
+All third-party trademarks belong to their respective owners. 
 
 <p align="center">
   <b>Windows Live</b><br>
   Distributed under the <a href="LICENSE">Apache License 2.0</a>.
-</p>
+</p> 
