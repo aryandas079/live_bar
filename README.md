@@ -2,46 +2,55 @@
 
 # LiveBar – Dynamic Desktop
 
-**Your desktop. More alive.**
+### Your desktop. More alive.
 
-A Dynamic Island-inspired desktop companion for Windows 11.<br>
+A Dynamic Island-inspired desktop companion for **Windows 11**.  
 Music, calls, notifications, timers and system activity — all within reach.
 
-<p>
-  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&amp;logo=windows" alt="Windows 11">
-  <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat-square" alt="C# 14">
-  <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&amp;logo=dotnet&amp;logoColor=white" alt=".NET 10">
-  <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-0078D4?style=flat-square" alt="WPF and WinUI 3">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache 2.0"></a>
+<p align="center">
+  <a href="https://github.com/aryandas079/live_bar/releases/latest">
+    <img src="https://img.shields.io/badge/Download-LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar" />
+  </a>
+  <a href="https://github.com/aryandas079/live_bar">
+    <img src="https://img.shields.io/badge/View_on-GitHub-24292F?style=for-the-badge&logo=github&logoColor=white" alt="View on GitHub" />
+  </a>
 </p>
 
-<p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat-square" alt="Latest release"></a>
-  <a href="https://github.com/aryandas079/live_bar/releases"><img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat-square" alt="Total downloads"></a>
-  <a href="https://github.com/aryandas079/live_bar/stargazers"><img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat-square" alt="GitHub stars"></a>
-  <a href="https://github.com/aryandas079/live_bar/issues"><img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat-square" alt="Open issues"></a>
-  <a href="https://github.com/aryandas079/live_bar/commits/main"><img src="https://img.shields.io/github/last-commit/aryandas079/live_bar?style=flat-square" alt="Last commit"></a>
+<p align="center">
+  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square" alt="Windows 11" />
+  <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat-square" alt="C# 14" />
+  <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 10" />
+  <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-0A84FF?style=flat-square" alt="WPF + WinUI 3" />
+  <img src="https://img.shields.io/badge/License-Apache%202.0-4CAF50?style=flat-square" alt="Apache 2.0" />
 </p>
 
-<p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/badge/Download-LiveBar-0078D4?style=for-the-badge&amp;logo=windows&amp;logoColor=white" alt="Download LiveBar"></a>
+<p align="center">
+  <a href="https://github.com/aryandas079/live_bar/releases/latest">
+    <img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat-square" alt="Latest Release" />
+  </a>
+  <a href="https://github.com/aryandas079/live_bar/releases">
+    <img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat-square" alt="Downloads" />
+  </a>
+  <a href="https://github.com/aryandas079/live_bar/stargazers">
+    <img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat-square" alt="Stars" />
+  </a>
+  <a href="https://github.com/aryandas079/live_bar/issues">
+    <img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat-square" alt="Issues" />
+  </a>
 </p>
 
-<p>
-  <a href="#features"><b>Features</b></a> ·
-  <a href="#get-started"><b>Installation</b></a> ·
-  <a href="#screenshots"><b>Screenshots</b></a> ·
-  <a href="#customization"><b>Customization</b></a> ·
-  <a href="#development"><b>Development</b></a> ·
+<p align="center">
+  <a href="#features"><b>Features</b></a> •
+  <a href="#installation"><b>Installation</b></a> •
+  <a href="#screenshots"><b>Screenshots</b></a> •
+  <a href="#customization"><b>Customization</b></a> •
+  <a href="#development"><b>Development</b></a> •
   <a href="#community"><b>Community</b></a>
 </p>
 
-<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar showcase featuring music, synced lyrics, clock, weather, timer, calls and alarms">
+<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar preview showing music, timers, calls and system activity" />
 
 </div>
-
----
-
 ## Overview
 
 LiveBar brings important desktop activities together in a compact, animated notch at the top of your screen. Instead of switching between applications to check playback, monitor system activity or manage a timer, you can access these controls directly from the notch.
