@@ -1,0 +1,95 @@
+name: Bug Report
+description: Report a crash, layout glitch, detection failure, or unexpected behavior in LiveBar – Dynamic Desktop.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please check [existing issues](https://github.com/aryandas079/live_bar/issues) and the [Support guide](https://github.com/aryandas079/live_bar/blob/main/SUPPORT.md) first.
+        For security vulnerabilities, do **not** open a public issue — follow our [Security Policy](https://github.com/aryandas079/live_bar/blob/main/SECURITY.md).
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / Area
+      description: Which part of LiveBar – Dynamic Desktop is affected?
+      options:
+        - Dynamic Island Notch Overlay (WPF)
+        - Companion App (WinUI 3 / LiveBar – Dynamic Desktop)
+        - Media / Lyrics / SMTC
+        - Clock Timers / Alarms
+        - Calls / Notifications / Privacy Indicators
+        - Clipboard & Drag-and-Drop Shelf
+        - Fullscreen / Maximized Auto-Hide & Hover
+        - Installer / Microsoft Store MSIX Packaging
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install_method
+    attributes:
+      label: Installation Method
+      options:
+        - Microsoft Store / Signed MSIX
+        - Local install.bat / Published Binary
+        - Built from Source (dotnet run / dotnet build)
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App & Windows Version
+      description: App version (e.g. 1.0.2.0) and Windows build from `winver` (e.g. Windows 11 24H2 Build 26100).
+      placeholder: "LiveBar 1.0.2.0 on Windows 11 24H2 (26100)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can maintainers reproduce the issue?
+      value: |
+        1. Open LiveBar – Dynamic Desktop...
+        2. Trigger...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs or screenshots (optional)
+      description: |
+        Paste relevant lines from `%USERPROFILE%\.windowslive\customizer_debug.log` or `app_debug.log`.
+        **Please redact personal names, file paths, notifications, and tokens before posting.**
+      render: text
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Pre-submission checks
+      options:
+        - label: I searched existing issues and verified this is not a duplicate.
+          required: true
+        - label: I removed any personal data, private notification contents, or secrets from attached logs/screenshots.
+          required: true

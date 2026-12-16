@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableDelayedExpansion
-title Windows Live Dynamic Island - Installer
+title LiveBar - Dynamic Desktop - Installer
 
 echo =======================================================
-echo          Windows Live Dynamic Island - Installer
+echo          LiveBar - Dynamic Desktop - Installer
 echo =======================================================
 echo.
 
@@ -46,13 +46,13 @@ set "STARTUP_FOLDER=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 set "SHORTCUT_PATH=%STARTUP_FOLDER%\WindowsLiveDynamicIsland.lnk"
 powershell -NoProfile -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%SHORTCUT_PATH%'); $s.TargetPath = '%TARGET_EXE%'; $s.WorkingDirectory = '%TARGET_DIR%'; $s.Save()" >nul 2>&1
 
-echo [4/4] Launching Windows Live Dynamic Island in background...
+echo [4/4] Launching LiveBar - Dynamic Desktop in background...
 start "" /D "%TARGET_DIR%" "%TARGET_EXE%"
 
 echo.
 echo =======================================================
 echo  Installation complete!
-echo  Windows Live Dynamic Island is now active in the background.
+echo  LiveBar - Dynamic Desktop is now active in the background.
 echo  It will launch automatically whenever Windows starts.
 echo  To stop and remove it, run uninstall.bat.
 echo =======================================================

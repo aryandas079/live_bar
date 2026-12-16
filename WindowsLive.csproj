@@ -2,13 +2,15 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyTitle>LiveBar – Dynamic Desktop</AssemblyTitle>
+    <Product>LiveBar – Dynamic Desktop</Product>
     <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\AppIcon.ico</ApplicationIcon>
-    <DefaultItemExcludes>$(DefaultItemExcludes);WindowsLive.WinUI3\**;publish\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);WindowsLive.WinUI3\**;publish\**;StoreRelease\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

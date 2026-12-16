@@ -46,13 +46,15 @@ Music, calls, notifications, timers and system activity — all within reach.
   <a href="#community">Community</a>
 </p>
 
-<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar Desktop Experience">
+<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar presentation overview showing music with lyrics, clock and weather, timer controls, an incoming call and an alarm">
 
 </div>
 
 --- 
 
 ## Overview
+
+LiveBar puts a small, animated notch at the top of your desktop. Hover to open the current activity, control playback, check a timer or respond to a call. Drop files onto the notch to keep them on the shelf or open the Windows share sheet.
 
 LiveBar brings important desktop activities together in a compact, animated notch at the top of your screen. Instead of switching between applications to check playback, monitor system activity or manage a timer, you can access these controls directly from the notch.
 
@@ -98,7 +100,7 @@ Access the time, date, weather, clipboard and shelf shortcuts from the clock car
 ### System monitoring and live activity
 
 <p align="center">
-  <img src="docs/assets/showcase-status.png" width="640" alt="LiveBar system monitor, network activity and file-transfer progress showcase">
+  <img src="docs/assets/showcase-status.png" width="640" alt="Presentation overview of LiveBar system monitor, network activity and file-transfer progress cards">
 </p>
 
 | Activity | Details |
@@ -257,13 +259,27 @@ To remove the manually installed application and its startup entries, run:
 .\uninstall.bat
 ```
 
+The companion **LiveBar – Dynamic Desktop** app, built with WinUI 3, lets you change colours and notch style, enable individual modules, and set your weather location and temperature units.
+
+**LiveBar – Dynamic Desktop** and the notch share `%USERPROFILE%\.windowslive\settings.json`. Changes apply to the running notch straight away. Weather location and unit changes made inside the notch also return to **LiveBar – Dynamic Desktop**.
+
+## Permissions & privacy
+
+Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details and privacy signals depend on the source app and the permissions you grant.
+
+The diagnostic log, `app_debug.log`, is written beside the running executable. It can include application names, notification titles and activity changes. Review it before sharing.
+
+Wi-Fi status reflects this computer's network adapters. LiveBar does not scan the local network or list devices connected to your router.
+
+## Development
+
 ### Technology stack
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
 | **Application** | C# 14 · .NET 10 | Application logic and background services. |
 | **Notch interface** | WPF · XAML · WPF-UI 4.3.0 | Cards, animation, controls and Fluent icons. |
-| **Customizer** | WinUI 3 · Windows App SDK 1.6 | Companion settings interface. |
+| **LiveBar – Dynamic Desktop** | WinUI 3 · Windows App SDK 1.6 | Companion settings interface. |
 | **Text rendering** | DirectWrite · Vortice.Direct2D1 3.9.0 | Notification text, colour emoji and emoji sequences. |
 | **Media** | Windows Runtime media sessions | Track metadata, artwork, playback and timeline. |
 | **Notifications & calls** | Windows notification listener · UI Automation | Notifications, call windows and Clock alarm controls. |
@@ -282,7 +298,7 @@ Controls/                Clock, music, call, alarm, shelf and transfer views
 Models/                  Activity, notification and settings models
 Services/                Windows integrations and background watchers
 Resources/               Styles, icons and bundled assets
-WindowsLive.WinUI3/       Companion Customizer application
+WindowsLive.WinUI3/       Companion LiveBar – Dynamic Desktop application
 Scripts/                 Settings, window and overlay checks
 docs/                    README visuals and original screenshots
 install.bat              Install the published notch and enable startup
@@ -302,7 +318,7 @@ Run the following commands from the repository root using PowerShell:
 | `powershell -File .\Scripts\Test-NotchSettings.ps1` | Saved geometry, accent, fullscreen behaviour, hover, module switches and weather settings. |
 | `powershell -File .\Scripts\Test-NotchSettings.ps1 -PopupOnly` | Popup sizing, long messages and updates, with a preview under `scratch/notch-settings/`. |
 | `powershell -File .\Scripts\Test-OverlayControls.ps1` | Isolated checks of start, stop and restart behaviour, preserving the installed overlay. |
-| `powershell -File .\Scripts\Test-CustomizerMinimumSize.ps1` | Minimum window size, tiny resize requests, minimize and restore against the open Customizer. |
+| `powershell -File .\Scripts\Test-CustomizerMinimumSize.ps1` | Minimum window size, tiny resize requests, minimize and restore against the open LiveBar – Dynamic Desktop window. |
 
 Hardware detection, weather connectivity, calls and alarms also require live validation using the relevant devices and applications.
 
@@ -343,5 +359,7 @@ LiveBar is an independently developed, open-source application. It is not affili
 Developed by [Aryan Das](https://github.com/aryandas079)
 
 [Download](https://github.com/aryandas079/live_bar/releases/latest) · [Report an issue](https://github.com/aryandas079/live_bar/issues) · [Star the project](https://github.com/aryandas079/live_bar/stargazers)
+
+Distributed under the [Apache License 2.0](LICENSE).
 
 </div>

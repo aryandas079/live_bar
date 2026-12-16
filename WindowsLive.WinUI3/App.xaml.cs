@@ -10,7 +10,7 @@ namespace WindowsLive.WinUI3;
 public partial class App : Application
 {
     private const string MutexName = "WindowsLive.WinUI3.Customizer.SingleInstanceMutex";
-    private const string WindowTitle = "WindowsLive Customizer";
+    private const string WindowTitle = "LiveBar – Dynamic Desktop";
 
     private static Mutex? _singleInstanceMutex;
     private Window? _window;
@@ -57,7 +57,7 @@ public partial class App : Application
         _singleInstanceMutex = new Mutex(true, MutexName, out bool createdNew);
         if (!createdNew)
         {
-            Log("Customizer already running; bringing existing window to foreground.");
+            Log("LiveBar – Dynamic Desktop already running; bringing existing window to foreground.");
             IntPtr existingHwnd = FindWindow(null, WindowTitle);
             if (existingHwnd != IntPtr.Zero)
             {
@@ -68,7 +68,7 @@ public partial class App : Application
             return;
         }
 
-        Log("Launching WindowsLive Customizer window.");
+        Log("Launching LiveBar – Dynamic Desktop window.");
         try
         {
             _window = new MainWindow();

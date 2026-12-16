@@ -1,7 +1,7 @@
-param()
+﻿param()
 $ErrorActionPreference = 'Stop'
 
-# Run against the open customizer, then restore its original position and size.
+# Run against the open LiveBar – Dynamic Desktop window, then restore its original position and size.
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -40,7 +40,7 @@ public static class CustomizerSizeChecks
 $process = Get-Process -Name WindowsLive.WinUI3 -ErrorAction SilentlyContinue |
     Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
 $window = if ($process) { $process.MainWindowHandle } else { [IntPtr]::Zero }
-if ($window -eq [IntPtr]::Zero) { throw 'Open WindowsLive Customizer before running this check.' }
+if ($window -eq [IntPtr]::Zero) { throw 'Open LiveBar – Dynamic Desktop before running this check.' }
 
 $wasMinimized = [CustomizerSizeChecks]::IsIconic($window)
 $wasMaximized = [CustomizerSizeChecks]::IsZoomed($window)

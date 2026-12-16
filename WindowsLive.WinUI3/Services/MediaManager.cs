@@ -63,7 +63,7 @@ public class MediaManager
 
     public void EnableDemoMode()
     {
-        SimulateTrack("Windows Live Studio", "Starry Horizon", TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(24));
+        SimulateTrack("LiveBar Studio", "Starry Horizon", TimeSpan.FromSeconds(45), TimeSpan.FromMinutes(3) + TimeSpan.FromSeconds(24));
     }
 
     public void SimulateTrack(string artist, string title, TimeSpan? position = null, TimeSpan? duration = null, string? sourceApp = null)

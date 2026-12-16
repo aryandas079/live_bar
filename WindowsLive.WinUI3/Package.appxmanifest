@@ -10,15 +10,15 @@
   IgnorableNamespaces="uap uap3 rescap desktop virtualization">
 
   <Identity
-    Name="aryandas079.WindowsLive"
-    Publisher="CN=aryandas079"
+    Name="aryandas.LiveBarDynamicDesktop"
+    Publisher="CN=9FA4E46E-AD2E-4E91-9066-830E5AA934BC"
     Version="1.0.2.0" />
 
   <mp:PhoneIdentity PhoneProductId="9a6e8e15-3c1a-4c86-a2b7-3a1e9c21f5e1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>WindowsLive Customizer</DisplayName>
-    <PublisherDisplayName>aryandas079</PublisherDisplayName>
+    <DisplayName>LiveBar – Dynamic Desktop</DisplayName>
+    <PublisherDisplayName>aryandas</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <!-- Share only the Windows startup locations with the unpackaged overlay. -->
     <virtualization:RegistryWriteVirtualization>
@@ -35,7 +35,6 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.22621.0" />
   </Dependencies>
 
@@ -48,8 +47,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="WindowsLive Customizer"
-        Description="Customizer and Control Center for WindowsLive Dynamic Island"
+        DisplayName="LiveBar – Dynamic Desktop"
+        Description="Interactive Dynamic Island notch and live status bar for Windows 11 with media controls, timers, drop shelf, and real-time customization."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

@@ -4,3 +4,6 @@ obj/
 .vs/
 *.user
 scratch/
+WindowsLive.WinUI3/Overlay/*.exe
+StoreRelease/*.msix
+StoreRelease/*.zip

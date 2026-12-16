@@ -1041,7 +1041,7 @@
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                             <TextBlock Text="build — Background Task" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Compiling WindowsLive release • 68% complete" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                            <TextBlock Text="Compiling LiveBar release • 68% complete" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
                         </StackPanel>
 
                         <ProgressBar Grid.Column="2" Width="70" Height="6" Value="68" Maximum="100" Foreground="{DynamicResource AccentColorBrush}" VerticalAlignment="Center" />

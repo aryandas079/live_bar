@@ -12,4 +12,4 @@ Include the affected version or commit, the Windows version, steps to reproduce,
 
 ## Scope
 
-Reports about the Windows Live application, its installer/uninstaller, and its handling of Windows activity or local data are in scope. Issues in third-party dependencies should also be reported upstream when appropriate, with a note to this project if Windows Live is affected.
+Reports about the LiveBar – Dynamic Desktop application, its installer/uninstaller, and its handling of Windows activity or local data are in scope. Issues in third-party dependencies should also be reported upstream when appropriate, with a note to this project if LiveBar – Dynamic Desktop is affected.

@@ -2,7 +2,7 @@
 
 ## Our commitment
 
-We want participation in Windows Live to be welcoming, respectful, and safe for everyone, regardless of experience, identity, background, or point of view.
+We want participation in LiveBar – Dynamic Desktop to be welcoming, respectful, and safe for everyone, regardless of experience, identity, background, or point of view.
 
 ## Expected behavior
 

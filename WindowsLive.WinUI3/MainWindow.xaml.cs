@@ -26,10 +26,18 @@ public sealed partial class MainWindow : Window
     private const uint WmNcDestroy = 0x0082;
     private static readonly SUBCLASSPROC WindowSubclassCallback = HandleWindowMessage;
 
-    private static readonly string OverlayExePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "WindowsLive",
-        "WindowsLive.exe");
+    private static readonly string OverlayExePath = ResolveOverlayExePath();
+
+    private static string ResolveOverlayExePath()
+    {
+        string bundled = Path.Combine(AppContext.BaseDirectory, "Overlay", "WindowsLive.exe");
+        if (File.Exists(bundled)) return bundled;
+
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "WindowsLive",
+            "WindowsLive.exe");
+    }
 
     private IslandSettings _settings = new();
     private readonly OverlayProcessController _overlay = new(OverlayExePath);
@@ -52,7 +60,7 @@ public sealed partial class MainWindow : Window
         App.Log("MainWindow ctor: InitializeComponent done.");
         AutoStartService.Log = App.Log;
 
-        Title = "WindowsLive Customizer";
+        Title = "LiveBar – Dynamic Desktop";
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
@@ -79,6 +87,10 @@ public sealed partial class MainWindow : Window
             _isLoading = false;
         });
         _ = RefreshOverlayStatusAsync();
+        if (!File.Exists(SharedSettingsStore.SettingsFilePath))
+        {
+            _ = EnsureFirstLaunchOverlayAsync();
+        }
 
         _statusTimer = new DispatcherTimer
         {
@@ -467,6 +479,23 @@ public sealed partial class MainWindow : Window
             ShowServiceError(ex.Message);
         }
         finally { _isStatusRefreshBusy = false; }
+    }
+
+    private async Task EnsureFirstLaunchOverlayAsync()
+    {
+        try
+        {
+            SharedSettingsStore.Save(_settings);
+            var status = await _overlay.GetStatusAsync();
+            if (!status.ProcessId.HasValue && status.ExecutableExists)
+            {
+                ApplyOverlayStatus(await _overlay.StartAsync());
+            }
+        }
+        catch (Exception ex)
+        {
+            App.Log($"EnsureFirstLaunchOverlayAsync: {ex.Message}");
+        }
     }
 
     private void ApplyOverlayStatus(OverlayStatus status)

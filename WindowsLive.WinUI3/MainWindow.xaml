@@ -6,7 +6,7 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
-    Title="WindowsLive Customizer">
+    Title="LiveBar – Dynamic Desktop">
 
     <Window.SystemBackdrop>
         <MicaBackdrop />
@@ -24,7 +24,7 @@
                 <Border Width="20" Height="12" CornerRadius="6" Background="#111113" BorderBrush="#33FFFFFF" BorderThickness="1">
                     <Ellipse Width="5" Height="5" Fill="#A3E635" HorizontalAlignment="Right" Margin="0,0,3,0" />
                 </Border>
-                <TextBlock Text="WindowsLive Customizer" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="LiveBar – Dynamic Desktop" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
         </Grid>
 
@@ -194,7 +194,7 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="Launch on Windows Startup" />
-                                        <TextBlock Text="Automatically start WindowsLive Dynamic Island when you sign in to Windows." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Automatically start LiveBar – Dynamic Desktop when you sign in to Windows." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                     </StackPanel>
                                     <ToggleSwitch x:Name="LaunchStartupToggle" Grid.Column="1" OnContent="On" OffContent="Off" Toggled="SettingToggle_Toggled" />
                                 </Grid>
@@ -409,7 +409,7 @@
 
                         <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="20">
                             <StackPanel Spacing="14">
-                                <TextBlock Text="Star &amp; Support Windows Live Customizer" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Star &amp; Support LiveBar – Dynamic Desktop" Style="{StaticResource SubtitleTextBlockStyle}" />
                                 <Grid ColumnSpacing="12">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -423,10 +423,10 @@
                                                 <FontIcon Glyph="&#xE735;" FontSize="20" Foreground="#2E6B4F" VerticalAlignment="Center" />
                                                 <StackPanel VerticalAlignment="Center">
                                                     <TextBlock Text="Star our app on GitHub" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <TextBlock Text="aryandas079/crisphaze" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Text="aryandas079/live_bar" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                 </StackPanel>
                                             </StackPanel>
-                                            <HyperlinkButton NavigateUri="https://github.com/aryandas079/crisphaze" Content="Star on GitHub" FontSize="16" FontWeight="SemiBold" Background="#2E6B4F" Foreground="White" Padding="26,14" CornerRadius="10" HorizontalAlignment="Left" />
+                                            <HyperlinkButton NavigateUri="https://github.com/aryandas079/live_bar" Content="Star on GitHub" FontSize="16" FontWeight="SemiBold" Background="#2E6B4F" Foreground="White" Padding="26,14" CornerRadius="10" HorizontalAlignment="Left" />
                                         </StackPanel>
                                     </Border>
 
@@ -454,11 +454,11 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <TextBlock Text="Windows Live Customizer" Style="{StaticResource SubtitleTextBlockStyle}" />
+                                    <TextBlock Text="LiveBar – Dynamic Desktop" Style="{StaticResource SubtitleTextBlockStyle}" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
                                     <TextBlock Text="Version 1.0.0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
-                                    <HyperlinkButton Content="Privacy" NavigateUri="https://github.com/aryandas079/crisphaze" Padding="4,2" />
+                                    <HyperlinkButton Content="Privacy" NavigateUri="https://github.com/aryandas079/live_bar/blob/main/PRIVACY.md" Padding="4,2" />
                                     <HyperlinkButton Content="Logs" Click="OpenLogsButton_Click" Padding="4,2" />
                                 </StackPanel>
                             </Grid>

@@ -1,9 +1,9 @@
 @echo off
 setlocal EnableDelayedExpansion
-title Windows Live Dynamic Island - Uninstaller
+title LiveBar - Dynamic Desktop - Uninstaller
 
 echo =======================================================
-echo         Windows Live Dynamic Island - Uninstaller
+echo         LiveBar - Dynamic Desktop - Uninstaller
 echo =======================================================
 echo.
 
@@ -11,7 +11,7 @@ set "TARGET_DIR=%LOCALAPPDATA%\WindowsLive"
 set "EXE_NAME=WindowsLive.exe"
 set "TASK_NAME=WindowsLiveDynamicIsland"
 
-echo [1/3] Terminating running instances of Windows Live Dynamic Island...
+echo [1/3] Terminating running instances of LiveBar - Dynamic Desktop...
 taskkill /F /IM %EXE_NAME% >nul 2>&1
 timeout /t 1 >nul 2>&1
 taskkill /F /IM %EXE_NAME% >nul 2>&1
@@ -41,7 +41,7 @@ if exist "%TARGET_DIR%" (
 echo.
 echo =======================================================
 echo  Uninstallation complete!
-echo  Windows Live Dynamic Island has been stopped and removed.
+echo  LiveBar - Dynamic Desktop has been stopped and removed.
 echo =======================================================
 echo.
 ping 127.0.0.1 -n 3 >nul

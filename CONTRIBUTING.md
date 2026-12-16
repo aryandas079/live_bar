@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping improve Windows Live. Contributions can include bug reports, documentation, accessibility improvements, and code changes.
+Thanks for helping improve LiveBar – Dynamic Desktop. Contributions can include bug reports, documentation, accessibility improvements, and code changes.
 
 ## Before opening an issue
 
