@@ -50,13 +50,21 @@ public class IslandNotification
 
             bool worded = text.Contains("incoming call") || text.Contains("incoming voice call") ||
                           text.Contains("incoming video call") || text.Contains("incoming audio call") ||
-                          text.Contains("is calling") || text.Contains("calling you") || text.Contains("ringing");
+                          text.Contains("is calling") || text.Contains("calling you") || text.Contains("ringing") ||
+                          text.Contains("calling") || text.Contains("call from") ||
+                          text.Contains("voice call") || text.Contains("video call") ||
+                          text.Contains("video chat") || text.Contains("audio call");
             bool buttons = ActionLabels.Any(l => l.StartsWith("Accept", StringComparison.OrdinalIgnoreCase)) &&
                            ActionLabels.Any(l => l.StartsWith("Decline", StringComparison.OrdinalIgnoreCase) ||
                                                  l.StartsWith("Reject", StringComparison.OrdinalIgnoreCase));
             return worded || buttons;
         }
     }
+    /// <summary>A Clock app alarm that is ringing (its title is "Alarm").</summary>
+    public bool IsAlarm =>
+        Title.Trim().Equals("Alarm", StringComparison.OrdinalIgnoreCase) &&
+        (AppName.Contains("Clock", StringComparison.OrdinalIgnoreCase) || AppName.Contains("Alarm", StringComparison.OrdinalIgnoreCase));
+
     public string Title { get; set; } = "";
     public string Message { get; set; } = "";
     public BitmapImage? AppLogo { get; set; }

@@ -6,12 +6,15 @@ using System.Linq;
 namespace WindowsLive.Services;
 
 /// <summary>What is recording or listening to the microphone right now.</summary>
-public sealed record RecordingState(bool Microphone, string? ScreenApp, bool SoundRecorder = false)
+public sealed record RecordingState(bool Microphone, string? ScreenApp, bool SoundRecorder = false, string? CallApp = null)
 {
     public static readonly RecordingState None = new(false, null, false);
 
     public bool Screen => ScreenApp != null;
     public bool Active => Microphone || Screen;
+
+    /// <summary>A call app holds the microphone: the notch shows the in-call animation until the call ends.</summary>
+    public bool InCall => CallApp != null;
 
     public string Title => Screen ? "Screen recording" : "Microphone in use";
 
@@ -88,7 +91,8 @@ public sealed class RecordingWatcher : IDisposable
 
         try
         {
-            var state = new RecordingState(MicrophoneInUse(), ScreenRecorder(), RecordingActions.SoundRecordingInProgress());
+            bool mic = MicrophoneInUse();
+            var state = new RecordingState(mic, ScreenRecorder(), RecordingActions.SoundRecordingInProgress(), mic ? CallAppInUse() : null);
             bool changed;
             lock (_gate)
             {
@@ -104,6 +108,19 @@ public sealed class RecordingWatcher : IDisposable
         finally
         {
             lock (_gate) _busy = false;
+        }
+    }
+
+    private static string? CallAppInUse()
+    {
+        try
+        {
+            return MicrophoneProbe.CallAppCapturing();
+        }
+        catch (Exception ex)
+        {
+            App.Log($"RecordingWatcher call check: {ex.Message}");
+            return null;
         }
     }
 

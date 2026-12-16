@@ -28,17 +28,17 @@
                 MouseEnter="TopEdgeHotspot_MouseEnter" />
 
         <!-- Island Container -->
-        <Grid x:Name="IslandContainer"
+        <Grid x:Name="IslandContainer" AllowDrop="True" PreviewDragEnter="IslandContainer_PreviewDragEnter" PreviewDragOver="IslandContainer_PreviewDragOver" PreviewDrop="IslandContainer_PreviewDrop"
               Width="160" Height="36"
               UseLayoutRounding="False"
               Background="Transparent"
               VerticalAlignment="Top"
               HorizontalAlignment="Center"
-              AllowDrop="True"
-              PreviewDragEnter="IslandContainer_PreviewDragEnter"
-              PreviewDragOver="IslandContainer_PreviewDragOver"
-              PreviewDrop="IslandContainer_PreviewDrop"
-              QueryContinueDrag="IslandContainer_QueryContinueDrag"
+             
+             
+             
+             
+             
               Cursor="Arrow">
 
             <!-- Ambient Glow / Drop Shadow Layer -->
@@ -162,10 +162,6 @@
                            HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
                            FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
 
-                <StackPanel x:Name="CompactShelfView" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Margin="10,0,10,0">
-                    <ui:SymbolIcon Symbol="Folder24" FontSize="14" Foreground="{DynamicResource AccentColorBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                    <TextBlock x:Name="CompactShelfCountText" Text="1 held" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                </StackPanel>
 
                 <!-- 2. Media Mode: Matches Image 3 (disc icon left, animated equalizer right) -->
                 <Grid x:Name="CompactMediaView"
@@ -315,18 +311,13 @@
                       Visibility="Collapsed"
                       VerticalAlignment="Center"
                       Margin="16,0,16,0">
-                    <!-- Left-aligned clean minimalist padlock icon matching reference images exactly -->
-                    <Viewbox Width="17" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <Canvas Width="22" Height="26">
-                            <!-- Padlock Body: Rounded rectangle with smooth corners -->
-                            <Rectangle Canvas.Left="2.5" Canvas.Top="11"
-                                       Width="17" Height="13"
-                                       RadiusX="3.5" RadiusY="3.5"
-                                       Fill="White" />
+                    <!-- Solid white padlock: a body and a shackle that lifts open when the device unlocks -->
+                    <Viewbox Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Canvas Width="24" Height="24">
+                            <Rectangle Canvas.Left="5" Canvas.Top="11" Width="14" Height="10.5" RadiusX="3" RadiusY="3" Fill="White" />
 
-                            <!-- Shackle: Clean arch with pivot on the left leg (X=6.5, Y=11) -->
-                            <Canvas x:Name="LockShackleContainer" Width="22" Height="26" Canvas.Left="0" Canvas.Top="0"
-                                    RenderTransformOrigin="0.295,0.423">
+                            <Canvas x:Name="LockShackleContainer" Width="24" Height="24" Canvas.Left="0" Canvas.Top="0"
+                                    RenderTransformOrigin="0.333,0.458">
                                 <Canvas.RenderTransform>
                                     <TransformGroup>
                                         <TranslateTransform x:Name="LockShackleTranslate" X="0" Y="0" />
@@ -334,10 +325,10 @@
                                     </TransformGroup>
                                 </Canvas.RenderTransform>
                                 <Path Stroke="White"
-                                      StrokeThickness="2.6"
+                                      StrokeThickness="2.4"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
-                                      Data="M 6.5,12.5 V 6.5 C 6.5,3.8 8.4,2.0 11.0,2.0 C 13.6,2.0 15.5,3.8 15.5,6.5 V 12.5" />
+                                      Data="M 8,11 V 7.5 A 4,4 0 0 1 16,7.5 V 9" />
                             </Canvas>
                         </Canvas>
                     </Viewbox>
@@ -442,6 +433,7 @@
 
                 <!-- Incoming call from any app: caller, source, Accept and Decline -->
                 <controls:CallCardView x:Name="CompactCallView" Visibility="Collapsed" />
+                <controls:AlarmCardView x:Name="CompactAlarmView" Visibility="Collapsed" />
 
                 <!-- Every running activity, one row each; tapping a row opens it -->
                 <controls:ActivityListView x:Name="CompactActivityList" Visibility="Collapsed" />
@@ -598,6 +590,7 @@
                           HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 8,4.5 L 0,9 Z" />
                 </Border>
                 <controls:RecordingControlsView x:Name="CompactRecordingView" Visibility="Collapsed" VerticalAlignment="Center" />
+                <controls:InCallView x:Name="CompactInCallView" Visibility="Collapsed" VerticalAlignment="Center" />
 
                 <!-- 15. Wi-Fi / Mobile Hotspot activity -->
                 <Grid x:Name="CompactWifiView"
@@ -609,12 +602,18 @@
                       ToolTip="Wi-Fi connection or mobile hotspot is active">
                     <!-- Wi-Fi Layout -->
                     <StackPanel x:Name="CompactWifiLayout" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                        <Image x:Name="CompactWifiIcon"
-                               Source="pack://application:,,,/Resources/wifi_icon.png"
-                               Width="22" Height="19"
-                               VerticalAlignment="Center"
-                               Margin="0,0,8,0"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <!-- Wi-Fi drawn as three arcs and a dot; the arcs light up in turn, outward from the dot -->
+                        <Viewbox x:Name="CompactWifiIcon" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <Canvas Width="24" Height="24">
+                                <Path x:Name="WifiArcOuter" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M 3.87,9.87 A 11.5,11.5 0 0 1 20.13,9.87" />
+                                <Path x:Name="WifiArcMid" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M 6.34,12.34 A 8,8 0 0 1 17.66,12.34" />
+                                <Path x:Name="WifiArcInner" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Data="M 8.82,14.82 A 4.5,4.5 0 0 1 15.18,14.82" />
+                                <Ellipse x:Name="WifiDot" Canvas.Left="10.2" Canvas.Top="16.2" Width="3.6" Height="3.6" Fill="{DynamicResource TextPrimaryBrush}" />
+                            </Canvas>
+                        </Viewbox>
                         <TextBlock x:Name="CompactWifiStatusText"
                                    Text="Wi-Fi"
                                    FontSize="13.5"
@@ -1085,71 +1084,7 @@
                     </Grid>
 
                     <!-- ============================================== -->
-                    <!-- 7. LIVE CLIPBOARD / DROP SHELF                 -->
                     <!-- ============================================== -->
-                    <Grid x:Name="ViewLiveClipboard" Visibility="Collapsed" VerticalAlignment="Center" Margin="8,4,8,4">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <!-- Shelf Header -->
-                        <Grid Grid.Row="0" Margin="2,0,2,8">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
-                                <ui:SymbolIcon Symbol="Folder24" FontSize="14" Foreground="{DynamicResource AccentColorBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                <TextBlock Text="Drop Shelf" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock x:Name="ShelfHeaderCountText" Text="0 items" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button Content="Copy All" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" Margin="0,0,4,0" FontSize="11.5" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfCopyAll_Click" />
-                                <Button Content="Share" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" Margin="0,0,4,0" FontSize="11.5" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfShareAll_Click" />
-                                <Button Content="Clear" Style="{StaticResource WinUI3IconButton}" Padding="8,4,8,4" FontSize="11.5" Foreground="#FF6961" Background="{DynamicResource CardBackgroundBrush}" Click="ShelfClear_Click" />
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Held Items Horizontal Shelf -->
-                        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" MaxHeight="88">
-                            <ItemsControl x:Name="ShelfItemsList">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <StackPanel Orientation="Horizontal" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Width="88" Height="74" Margin="0,0,8,0" CornerRadius="11"
-                                                Background="{DynamicResource CardBackgroundBrush}"
-                                                BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1"
-                                                Cursor="Hand" ToolTip="{Binding ToolTipText}"
-                                                PreviewMouseLeftButtonDown="ShelfItemCard_MouseDown"
-                                                MouseMove="ShelfItemCard_MouseMove">
-                                            <Grid Margin="6">
-                                                <Button Width="16" Height="16" Padding="0" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                                        Background="#26FFFFFF" BorderThickness="0" Cursor="Hand"
-                                                        Tag="{Binding}" Click="RemoveShelfItem_Click" ToolTip="Remove">
-                                                    <Button.Resources>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="CornerRadius" Value="8" />
-                                                        </Style>
-                                                    </Button.Resources>
-                                                    <TextBlock Text="×" FontSize="11" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0" />
-                                                </Button>
-
-                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                                    <Image Source="{Binding Thumbnail}" Width="30" Height="30" Stretch="Uniform" Margin="0,0,0,4" />
-                                                    <TextBlock Text="{Binding DisplayName}" FontSize="10.5" FontWeight="Medium"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               MaxWidth="74" TextTrimming="CharacterEllipsis"
-                                                               HorizontalAlignment="Center" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
-                    </Grid>
 
                     <!-- ============================================== -->
                     <!-- 8. WINDOW SNAPPING CONTROLS (Item 8)           -->
@@ -1293,6 +1228,7 @@
                     <!-- 15. BACKGROUND TRANSFERS (process view)        -->
                     <!-- ============================================== -->
                     <controls:TransferView x:Name="ViewTransfers" Visibility="Collapsed" />
+                    <controls:ClipboardShelfView x:Name="ViewClipboardShelf" Visibility="Collapsed" VerticalAlignment="Center" />
 
                     <!-- ============================================== -->
                     <!-- 14. IDLE CLOCK, DATE & WEATHER CARD (Ultra-Clean & Minimal) -->
@@ -1304,82 +1240,89 @@
                           Height="76">
 
                         <!-- Panel 1: Live Clock, Date & Weather Display -->
-                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="24,0,24,0" HorizontalAlignment="Center">
+                        <Grid x:Name="IdleWeatherMainPanel" Visibility="Visible" Margin="52,0,22,0" HorizontalAlignment="Center">
                             <Grid.ColumnDefinitions>
-                                <!-- Clock and controls share one fixed width, so the card's padding is equal on both sides -->
-                                <ColumnDefinition Width="168" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="168" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Clock and date: the time is the anchor of the card -->
-                            <StackPanel Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <!-- Time and date -->
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                                    <TextBlock x:Name="IdleClockTimeText" Text="5:02" FontSize="28" FontWeight="SemiBold"
+                                    <TextBlock x:Name="IdleClockTimeText" Text="5:02" FontSize="26" FontWeight="SemiBold"
+                                               FontFamily="Segoe UI Variable Display, Segoe UI"
                                                Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Bottom" />
                                     <TextBlock x:Name="IdleClockAmPmText" Text="PM" FontSize="11" FontWeight="SemiBold"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.75"
-                                               Margin="5,0,0,5" VerticalAlignment="Bottom" />
+                                               Margin="5,0,0,4" VerticalAlignment="Bottom" />
                                 </StackPanel>
-                                <TextBlock x:Name="IdleClockDateText" Text="Sunday, November 22" FontSize="11.5"
-                                           Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" Margin="1,1,0,0" />
+                                <TextBlock x:Name="IdleClockDateText" Text="Sunday, November 22" FontSize="11"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.7" Margin="1,2,0,0" />
                             </StackPanel>
 
-                            <!-- Weather, centred between the clock and the controls. Click to switch C / F. -->
-                            <Border Grid.Column="1" Cursor="Hand" ToolTip="Click to toggle °C / °F" Background="Transparent"
-                                    MouseDown="WeatherTempToggle_MouseDown" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0">
+                            <!-- Weather in a soft capsule. Click to switch C / F. -->
+                            <Border Grid.Column="1" Cursor="Hand" ToolTip="Click to switch °C / °F" Background="{DynamicResource SubtleHoverBrush}"
+                                    CornerRadius="16" Padding="12,6,14,6" Margin="18,0" VerticalAlignment="Center"
+                                    MouseDown="WeatherTempToggle_MouseDown">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Viewbox x:Name="IdleWeatherIconViewbox" Width="26" Height="26" Margin="0,0,9,0" VerticalAlignment="Center">
+                                    <Viewbox x:Name="IdleWeatherIconViewbox" Width="22" Height="22" Margin="0,0,8,0" VerticalAlignment="Center">
                                         <Canvas x:Name="IdleWeatherIconCanvas" Width="24" Height="24">
-                                            <Path x:Name="IdleWeatherIconPath"
-                                                  Fill="#5E5CE6"
-                                                  Data="M 12.3,10.2 C 7.5,10.2 3.6,6.3 3.6,1.5 C 3.6,1.0 3.7,0.5 3.8,0 C 1.5,1.2 0,3.6 0,6.4 C 0,10.5 3.3,13.8 7.4,13.8 C 10.2,13.8 12.6,12.3 13.8,10.0 C 13.3,10.1 12.8,10.2 12.3,10.2 Z" />
+                                            <Path x:Name="IdleWeatherIconPath" Fill="#5E5CE6" Data="M 12.3,10.2 C 7.5,10.2 3.6,6.3 3.6,1.5 C 3.6,1.0 3.7,0.5 3.8,0 C 1.5,1.2 0,3.6 0,6.4 C 0,10.5 3.3,13.8 7.4,13.8 C 10.2,13.8 12.6,12.3 13.8,10.0 C 13.3,10.1 12.8,10.2 12.3,10.2 Z" />
                                         </Canvas>
                                     </Viewbox>
                                     <StackPanel VerticalAlignment="Center">
-                                        <TextBlock x:Name="IdleWeatherTempText" Text="25°" FontSize="20" FontWeight="SemiBold"
+                                        <TextBlock x:Name="IdleWeatherTempText" Text="25°" FontSize="18" FontWeight="SemiBold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,1,0,0">
-                                            <TextBlock x:Name="IdleWeatherLocationText" Text="Silchar" FontSize="11" FontWeight="Medium"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" />
-                                            <TextBlock Text=" · " FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.5" />
-                                            <TextBlock x:Name="IdleWeatherConditionText" Text="Clear" FontSize="11" FontWeight="Normal"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.85" />
-                                        </StackPanel>
+                                        <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,1,0,0">
+                                            <Run x:Name="IdleWeatherLocationText" Text="Silchar" />
+                                            <Run Text=" · " />
+                                            <Run x:Name="IdleWeatherConditionText" Text="Clear" />
+                                        </TextBlock>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
 
-                            <!-- Controls on the right, in a fixed-width rail: nothing moves when one appears or hides -->
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <StackPanel x:Name="IdleTimerStack" VerticalAlignment="Center">
-                                    <!-- Timer; while downloads or uploads run, the chevron below opens them -->
+                            <!-- Controls: the timer, its chevron, and the media slot, in a fixed order -->
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="IdleTimerStack" VerticalAlignment="Center" HorizontalAlignment="Center">
                                     <Border x:Name="IdleTimerButton" Width="30" Height="30" CornerRadius="15"
-                                            Background="#22FF9F0A" Cursor="Hand" ToolTip="Set a timer" VerticalAlignment="Center"
+                                            Background="#22FF9F0A" Cursor="Hand" ToolTip="Set a timer"
                                             MouseDown="IdleTimerButton_MouseDown">
                                         <ui:SymbolIcon Symbol="Timer24" FontSize="15" Foreground="#FF9F0A"
                                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                                     </Border>
                                     <Grid x:Name="IdleProcessDropdown" ClipToBounds="True" Visibility="Visible" Cursor="Hand"
-                                          Background="Transparent" ToolTip="Background activity" Margin="0,2,0,0"
+                                          Background="Transparent" ToolTip="Background activity" Margin="0,1,0,0"
                                           MouseDown="IdleProcessDropdown_MouseDown">
-                                        <Border x:Name="IdleProcessPill" Height="14" MinWidth="30" CornerRadius="7"
-                                                Background="Transparent" Padding="6,0,6,0" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-                                            <Path Width="10" Height="6" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
-                                                  StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                        <Border x:Name="IdleProcessPill" Height="12" MinWidth="30" CornerRadius="6"
+                                                Background="Transparent" Padding="6,0" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+                                            <Path Width="9" Height="5" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}"
+                                                  StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 4.5,4.5 L 9,0" />
                                         </Border>
                                     </Grid>
                                 </StackPanel>
+                                <!-- Clipboard and shelf: opens the card -->
+                                <Border x:Name="IdleClipboardButton" Width="24" Height="24" CornerRadius="12" Margin="6,0,0,0" VerticalAlignment="Center"
+                                        Background="#14FFFFFF" Cursor="Hand" ToolTip="Clipboard and shelf"
+                                        MouseDown="IdleClipboardButton_MouseDown">
+                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="{DynamicResource TextPrimaryBrush}" StrokeThickness="1.4"
+                                          StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Data="M 4.5,1 H 12.5 V 9 H 4.5 Z M 1,4.5 H 9 V 12.5 H 1 Z" />
+                                </Border>
 
-                                <!-- Fixed media slot: the play button for other media. Its space is always kept. -->
-                                <Grid x:Name="IdleMediaSlot" Width="28" Height="28" Margin="8,0,0,0" VerticalAlignment="Center">
-                                    <Border x:Name="ExpandedMediaPlayButton" Width="28" Height="28" CornerRadius="14"
+                                <Grid x:Name="IdleMediaSlot" Width="24" Height="24" Margin="6,0,0,0" VerticalAlignment="Center">
+                                    <Border x:Name="ExpandedMediaPlayButton" Width="24" Height="24" CornerRadius="12"
                                             Background="{DynamicResource SubtleHoverBrush}" Visibility="Hidden" Cursor="Hand"
                                             ToolTip="Show the media player" MouseDown="ExpandedMediaPlay_MouseDown">
                                         <Path Width="8" Height="9" Stretch="Uniform" Fill="{DynamicResource TextPrimaryBrush}" Margin="2,0,0,0"
                                               HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 8,4.5 L 0,9 Z" />
                                     </Border>
+                                </Grid>
+                                <!-- Reserved for the red dot: the recording controls appear here while recording -->
+                                <Grid x:Name="IdleRecordingSlot" Width="24" Height="24" Margin="-24,0,0,0" VerticalAlignment="Center">
+                                    <controls:RecordingControlsView x:Name="IdleRecordingControls" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
                                 </Grid>
                             </StackPanel>
 
@@ -1482,136 +1425,6 @@
 
                 </Grid>
 
-            </Grid>
-
-            <!-- ========================================================================================= -->
-            <!-- DRAG & DROP OPEN CLIPBOARD OVERLAY                                                        -->
-            <!-- Blank enlarged dock during drag; Left edge = Copied (green tick), Right edge = Share UI   -->
-            <!-- ========================================================================================= -->
-            <Grid x:Name="DragDropFeedbackOverlay"
-                  Visibility="Collapsed"
-                  Opacity="0.0"
-                  IsHitTestVisible="False"
-                  Panel.ZIndex="1000"
-                  ClipToBounds="True"
-                  VerticalAlignment="Stretch"
-                  HorizontalAlignment="Stretch">
-
-                <!-- Feedback uses the same attached-notch shape as the dock so it cannot
-                     turn into a rectangular panel while obscuring other content. -->
-                <controls:DynamicIslandNotch IsNotchMode="True"
-                                             EarFillet="12"
-                                             CornerRadius="16"
-                                             Fill="{DynamicResource SurfaceDarkBrush}"
-                                             Stroke="{DynamicResource SurfaceBorderBrush}"
-                                             StrokeThickness="1" />
-
-                <!-- Left Zone Preview: Clean Green Tick + "Copy" text -->
-                <Border x:Name="DragCopyIndicator"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Center"
-                        Margin="14,0,0,0"
-                        Padding="10,6,12,6"
-                        CornerRadius="12"
-                        Background="#1E30D158"
-                        Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal">
-                        <Viewbox Width="15" Height="15" Margin="0,0,6,0">
-                            <Canvas Width="24" Height="24">
-                                <Path Fill="#30D158"
-                                      Data="M 9,16.17 L 4.83,12 L 3.41,13.41 L 9,19 L 21,7 L 19.59,5.59 Z" />
-                            </Canvas>
-                        </Viewbox>
-                        <TextBlock Text="Copy"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="#30D158"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Center Zone Preview: Drop Shelf Popout -->
-                <Border x:Name="DragShelfIndicator"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center"
-                        Padding="18,12,18,12"
-                        CornerRadius="14"
-                        Background="{DynamicResource CardBackgroundBrush}"
-                        BorderBrush="{DynamicResource SurfaceBorderBrush}"
-                        BorderThickness="1"
-                        Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Folder24" FontSize="16" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="Drop to Hold in Shelf"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Right Zone Preview: Share Icon + "Share" text -->
-                <Border x:Name="DragShareIndicator"
-                        HorizontalAlignment="Right"
-                        VerticalAlignment="Center"
-                        Margin="0,0,14,0"
-                        Padding="12,6,10,6"
-                        CornerRadius="12"
-                        Background="#1E0A84FF"
-                        Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Share"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="#0A84FF"
-                                   VerticalAlignment="Center"
-                                   Margin="0,0,6,0" />
-                        <Viewbox Width="15" Height="15">
-                            <Canvas Width="24" Height="24">
-                                <Path Fill="#0A84FF"
-                                      Data="M 12,2 L 7,7 L 8.41,8.41 L 11,5.83 L 11,15 L 13,15 L 13,5.83 L 15.59,8.41 L 17,7 L 12,2 Z M 5,10 C 3.9,10 3,10.9 3,12 L 3,19 C 3,20.1 3.9,21 5,21 L 19,21 C 20.1,21 21,20.1 21,19 L 21,12 C 21,10.9 20.1,10 19,10 L 15,10 L 15,12 L 19,12 L 19,19 L 5,19 L 5,12 L 9,12 L 9,10 L 5,10 Z" />
-                            </Canvas>
-                        </Viewbox>
-                    </StackPanel>
-                </Border>
-
-                <!-- Dropped Success Popout Feedback: Clean Green Tick + "Copied" -->
-                <StackPanel x:Name="DragCopiedSuccessIndicator"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed">
-                    <Viewbox Width="18" Height="18" Margin="0,0,8,0">
-                        <Canvas Width="24" Height="24">
-                            <Path Fill="#30D158"
-                                  Data="M 9,16.17 L 4.83,12 L 3.41,13.41 L 9,19 L 21,7 L 19.59,5.59 Z" />
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="Copied"
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Foreground="#30D158"
-                               VerticalAlignment="Center" />
-                </StackPanel>
-
-                <!-- Dropped Share Success Popout Feedback: Share Icon + "Sharing" -->
-                <StackPanel x:Name="DragShareSuccessIndicator"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed">
-                    <Viewbox Width="17" Height="17" Margin="0,0,8,0">
-                        <Canvas Width="24" Height="24">
-                            <Path Fill="#0A84FF"
-                                  Data="M 12,2 L 7,7 L 8.41,8.41 L 11,5.83 L 11,15 L 13,15 L 13,5.83 L 15.59,8.41 L 17,7 L 12,2 Z M 5,10 C 3.9,10 3,10.9 3,12 L 3,19 C 3,20.1 3.9,21 5,21 L 19,21 C 20.1,21 21,20.1 21,19 L 21,12 C 21,10.9 20.1,10 19,10 L 15,10 L 15,12 L 19,12 L 19,19 L 5,19 L 5,12 L 9,12 L 9,10 L 5,10 Z" />
-                        </Canvas>
-                    </Viewbox>
-                    <TextBlock Text="Sharing..."
-                               FontSize="14"
-                               FontWeight="SemiBold"
-                               Foreground="#0A84FF"
-                               VerticalAlignment="Center" />
-                </StackPanel>
             </Grid>
         </Grid>
 

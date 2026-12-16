@@ -166,7 +166,7 @@ public static class LyricsMatcher
         @"\bofficial\s*(music\s*)?(video|mv)\b|\bmusic\s*video\b|(?<![A-Za-z])m\s*/\s*v(?![A-Za-z])|(?<![A-Za-z])mv(?![A-Za-z])" +
         @"|\b(performance|dance|choreography|stage|special|concept)\s*(video|practice|performance|clip|ver)\b|\bdance\s*practice\b" +
         @"|\blive\s*(clip|stage|performance|session|from|at|in|on)\b|[\(\[]\s*(video|live|mv|m/v)\s*[\)\]]" +
-        @"|\b(teaser|trailer|behind(\s*the\s*scenes)?|making\s*(film|of)|reaction|interview|fancam|full\s*album|episode|shorts?|vlog|unboxing|tutorial|podcast)\b",
+        @"|\b(shorts?|reels?|teaser|trailer|behind(\s*the\s*scenes)?|making\s*(film|of)|reaction|interview|fancam|full\s*album|episode|shorts?|vlog|unboxing|tutorial|podcast)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>True for a music video, performance, clip or anything else that is not the song's audio, judged from the title.</summary>

@@ -1,0 +1,45 @@
+<UserControl x:Class="WindowsLive.Controls.ClipboardShelfView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             AllowDrop="True"
+             FontFamily="Segoe UI Variable Display, Segoe UI"
+             TextOptions.TextFormattingMode="Display">
+    <StackPanel Width="360" Margin="12,8,12,10">
+        <!-- Two tabs: the clipboard history and the file shelf -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="ClipboardTab" Grid.Column="0" CornerRadius="8" Padding="14,5" Cursor="Hand"
+                    MouseDown="ClipboardTab_MouseDown">
+                <TextBlock Text="Clipboard" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <Border x:Name="ShelfTab" Grid.Column="1" CornerRadius="8" Padding="14,5" Margin="4,0,0,0" Cursor="Hand"
+                    MouseDown="ShelfTab_MouseDown">
+                <TextBlock Text="Shelf" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Border>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <TextBlock x:Name="CountText" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Border x:Name="ShareButton" Visibility="Collapsed" CornerRadius="8" Padding="11,4" Margin="8,0,0,0"
+                        Background="#330A84FF" Cursor="Hand" ToolTip="Share the files on the shelf" MouseDown="Share_MouseDown">
+                    <TextBlock Text="Share" FontSize="11" FontWeight="SemiBold" Foreground="#0A84FF" />
+                </Border>
+            </StackPanel>
+            <Border x:Name="ClearText" Grid.Column="3" CornerRadius="8" Padding="11,4" Margin="8,0,0,0" VerticalAlignment="Center"
+                    Background="#33FF453A" Cursor="Hand" ToolTip="Clear" MouseDown="Clear_MouseDown">
+                <TextBlock Text="Clear" FontSize="11" FontWeight="SemiBold" Foreground="#FF453A" />
+            </Border>
+        </Grid>
+
+        <!-- The list: clipboard items, or shelf files. Drop files here to add them to the shelf. -->
+        <Border x:Name="Body" Margin="0,10,0,0" CornerRadius="14" Padding="6" MinHeight="110"
+                Background="Transparent" AllowDrop="True"
+                DragEnter="Body_DragEnter" DragOver="Body_DragOver" Drop="Body_Drop">
+            <StackPanel x:Name="Items" />
+        </Border>
+    </StackPanel>
+</UserControl>

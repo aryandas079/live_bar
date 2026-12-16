@@ -1,114 +1,242 @@
+<div align="center">
+
 # Windows Live
 
-![Platform](https://img.shields.io/badge/Platform-Windows%2011-0078D4?logo=windows11&logoColor=white)
-![Language](https://img.shields.io/badge/Language-C%23%2014-512BD4?logo=sharp&logoColor=white)
-![Framework](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white)
-![UI](https://img.shields.io/badge/UI-WPF-0078D4)
-![WPF--UI](https://img.shields.io/badge/WPF--UI-4.3.0-4B6EAF)
-![System.Management](https://img.shields.io/badge/System.Management-9.0.2-4B6EAF)
-![License](https://img.shields.io/badge/License-Apache--2.0-blue)
+**A Dynamic Island for Windows.**
 
-Windows Live is a lightweight Windows desktop companion inspired by the Dynamic Island. It places a compact, animated dock at the top of the screen and surfaces media, timers, recordings, notifications, and other live system activity.
+Music, calls, timers and system activity, close at hand.
 
-The app is built with WPF and .NET 10 for Windows. It uses Windows media controls and system APIs to read activity and provide controls where Windows makes them available.
+<p>
+  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square" alt="Windows 11">
+  <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat-square" alt="C# 14">
+  <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&amp;logo=dotnet&amp;logoColor=white" alt=".NET 10">
+  <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-0078D4?style=flat-square" alt="WPF and WinUI 3">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache License 2.0"></a>
+</p>
 
-## Technology details
+<p>
+  <a href="#the-notch"><b>Explore</b></a> &nbsp; · &nbsp;
+  <a href="#get-started"><b>Get started</b></a> &nbsp; · &nbsp;
+  <a href="#make-it-yours"><b>Customize</b></a> &nbsp; · &nbsp;
+  <a href="#development"><b>Development</b></a> &nbsp; · &nbsp;
+  <a href="CONTRIBUTING.md"><b>Contribute</b></a>
+</p>
 
-| Area | Technology | Used for |
-| --- | --- | --- |
-| Language and runtime | C# 14, .NET 10 | Application logic; C# 14 is the SDK default for this target framework. |
-| Desktop UI | WPF, XAML | Dock, compact and expanded activity views, animation, and controls. |
-| UI components | WPF-UI 4.3.0 | Fluent-styled icons and interface components. |
-| Media | Windows Runtime `GlobalSystemMediaTransportControlsSessionManager` | Discover media sessions and read track, artwork, playback, and timeline state. |
-| Windows integrations | Windows Runtime APIs and .NET networking APIs | Battery and power status, Bluetooth discovery, Wi-Fi connection and hotspot adapter status, notifications, clipboard, and native Share UI. |
-| Native Windows interop | Win32 P/Invoke and COM | Window positioning and hit testing, topmost behavior, Core Audio endpoint volume, and selected system signals. |
-| Brightness | `System.Management` 9.0.2 and WMI | Read and change monitor brightness where supported by the display and driver. |
-| Clock timers | Windows UI Automation and Windows Clock app settings | Read active timer state and remaining time. |
-| Startup | Current-user registry | Launch the notch at sign-in; clean up older duplicate shortcuts and tasks. |
-| License | Apache License 2.0 | See [`LICENSE`](LICENSE). |
+<img src="docs/assets/showcase-activities.png" width="960" alt="Windows Live presentation overview showing music with lyrics, clock and weather, timer controls, an incoming call and an alarm">
 
-The project targets `net10.0-windows10.0.22621.0` and uses the .NET SDK's default C# language version. It does not explicitly pin a C# version in the project file. Windows API features can depend on the Windows build, driver, hardware, permissions, and the source app exposing the relevant information.
+</div>
 
-## What it can do
+## The notch
 
-- **Media playback:** show current track information and artwork, with playback controls and an expanded player.
-- **Live timers:** show the app's focus timer and active Windows Clock timers. When several activities are active, the notch prioritizes the main activity and can show a timer in a separate compact pill.
-- **Recording indicators:** show voice or screen recording status, with a compact red indicator alongside media when activities overlap.
-- **Notifications:** surface recent Windows notifications in the compact dock and expanded notification view.
-- **Clipboard and sharing:** preview copied content, handle dropped files, and open the native Windows Share UI for supported items.
-- **System activity:** display battery and charging state, volume and brightness controls, power mode, Bluetooth changes, Focus Assist, Night Light, alarms, and camera/microphone privacy activity.
-- **Window snapping:** provide a dock entry point for window snapping actions.
-- **Adaptive presentation:** use a top-attached notch or floating pill, with compact and expanded layouts, system theme and accent colors, and foreground-window behavior.
-- **Startup support:** register the app to launch at sign-in. The installer and the app's startup service manage the startup entries.
+Windows Live puts a small, animated notch at the top of your desktop. Hover to open the current activity, control playback, check a timer or respond to a call. Drop files onto the notch to keep them on the shelf or open the Windows share sheet.
 
-Windows and application versions expose different information. Media artwork, notification access, Clock timer details, and some recording or privacy signals depend on the source app and Windows permissions/APIs. Wi-Fi status reflects this computer's network adapters; the app does not scan the local network or enumerate devices connected to the same router.
+| Stay in the moment | Keep an eye on your desktop |
+| :--- | :--- |
+| **Music & lyrics** — artwork, playback controls and lyrics that follow the track. | **System monitor** — CPU, GPU and memory usage. |
+| **Calls & alarms** — incoming calls, in-call status, snooze and stop controls. | **Network & transfers** — ping, download, upload and Explorer copy progress. |
+| **Clock & focus** — weather, timers, Pomodoro sessions and a stopwatch. | **Connections & privacy** — Bluetooth, Wi-Fi, hotspot and recording indicators. |
+| **Clipboard & shelf** — recent copied text, image previews and files to share. | **Daily activity** — calendar reminders, notifications, charging and power status. |
 
-## Requirements
+### Music, calls and focus
 
-- Windows 11 (the project targets `net10.0-windows10.0.22621.0`).
-- .NET 10 SDK with the Windows Desktop components.
+**Music that follows you.** The music card brings together track artwork, playback controls and synced lyrics. Matching uses the artist, title and track length to reduce incorrect results. Browser music from Spotify, YouTube Music, Apple Music, SoundCloud, Deezer and Tidal appears when the session or window identifies it as music. Videos, Shorts and Reels stay out of the music card.
 
-## Build and run
+**Calls within reach.** Incoming calls show the caller, source app, Accept and hang-up controls. Active calls show an in-call indicator and moving bars, with a hang-up button that clears when the call ends.
 
-From the repository directory, run:
+**Time to focus.** The clock card includes the time, date and weather, a clipboard and shelf shortcut, and timer controls. Start a Pomodoro session with 25 minutes of focus and a 5-minute break, or use the stopwatch. A recording indicator shows when microphone or screen recording activity is detected.
+
+**Alarms you can act on.** When a Windows Clock alarm rings, an amber card offers Snooze and Stop. These actions use the Clock app's own controls.
+
+<details>
+<summary><b>Supported call sources</b></summary>
+
+Calls can be read from the call windows of WhatsApp, Phone Link, Teams, Zoom, Telegram, Signal, Skype, Webex and Discord. Messenger, Instagram and other social calls relayed through Phone Link can be read from notifications.
+
+Detection and available actions depend on what the source app exposes to Windows.
+
+</details>
+
+### System activity in view
+
+<p align="center">
+  <img src="docs/assets/showcase-status.png" width="640" alt="Presentation overview of Windows Live system monitor, network activity and file-transfer progress cards">
+</p>
+
+| Activity | What appears |
+| :--- | :--- |
+| **System monitor** | CPU, GPU and RAM usage, available from the notch's dropdown. |
+| **Network** | Ping, download and upload speed on a dedicated page. |
+| **File transfers** | Progress, files remaining, transfer speed and estimated time left, read from the Windows Explorer copy dialog. |
+| **Bluetooth** | A brief connection card with the device name, type and battery level when Windows reports it. |
+| **Wi-Fi & hotspot** | An animated Wi-Fi glyph and a hotspot indicator. |
+| **Battery & system** | Charging, volume, brightness, power mode, Focus Assist and Night Light activity. |
+| **Privacy & lock state** | Camera, microphone and recording activity, plus lock and unlock animations. |
+| **Calendar & notifications** | Upcoming calendar reminders and recent Windows notifications. |
+
+### A place for the things you copy
+
+The clipboard keeps recent copied text, with **Copy** and **Remove** actions for each item. The shelf holds files dropped onto the notch or its card, with image previews and file icons. Drag a file back out, choose **Share** to open the Windows share sheet, or right-click to remove it from the shelf.
+
+<details>
+<summary><b>Browse the original app screenshots</b></summary>
+
+The overview panels above arrange the app's cards for presentation. Open an original screenshot below to inspect the captured interface.
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <h4>Clock &amp; weather</h4>
+      <a href="docs/screenshots/clock-card.png"><img src="docs/screenshots/clock-card.png" width="430" alt="Clock card with time, date, weather and shortcuts"></a>
+    </td>
+    <td width="50%" align="center">
+      <h4>Music &amp; synced lyrics</h4>
+      <a href="docs/screenshots/music-card.png"><img src="docs/screenshots/music-card.png" width="430" alt="Music card with artwork, lyrics, timeline and playback controls"></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <h4>Timer &amp; focus</h4>
+      <a href="docs/screenshots/timer.png"><img src="docs/screenshots/timer.png" width="430" alt="Timer presets, duration controls, Pomodoro and stopwatch"></a>
+    </td>
+    <td align="center">
+      <h4>Incoming calls</h4>
+      <a href="docs/screenshots/call-card.png"><img src="docs/screenshots/call-card.png" width="430" alt="Incoming call with caller identity, decline and accept controls"></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <h4>Alarms</h4>
+      <a href="docs/screenshots/alarm-card.png"><img src="docs/screenshots/alarm-card.png" width="430" alt="Windows Clock alarm with snooze and stop controls"></a>
+    </td>
+    <td align="center">
+      <h4>File transfers</h4>
+      <a href="docs/screenshots/file.png"><img src="docs/screenshots/file.png" width="430" alt="Explorer file-transfer progress with remaining files, speed and time"></a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <h4>System monitor</h4>
+      <a href="docs/screenshots/monitor.png"><img src="docs/screenshots/monitor.png" width="430" alt="CPU, GPU and memory usage"></a>
+    </td>
+    <td align="center">
+      <h4>Network activity</h4>
+      <a href="docs/screenshots/network.png"><img src="docs/screenshots/network.png" width="430" alt="Network ping, download and upload speeds"></a>
+    </td>
+  </tr>
+</table>
+
+</details>
+
+## Get started
+
+### Requirements
+
+| | Requirement |
+| :--- | :--- |
+| **Operating system** | Windows 11. The project targets `net10.0-windows10.0.22621.0`. |
+| **Build from source** | .NET 10 SDK with Windows Desktop components. |
+| **Run a published build** | .NET 10 Windows Desktop Runtime for a framework-dependent publish. |
+
+### Run from source
+
+From the repository folder, restore and launch the notch.
 
 ```powershell
 dotnet restore .\WindowsLive.csproj
 dotnet run --project .\WindowsLive.csproj
 ```
 
-To create the Release files used by `install.bat`:
+### Install for everyday use
+
+Create the Release files, then run the installer.
 
 ```powershell
 dotnet publish .\WindowsLive.csproj -c Release -o .\publish --no-self-contained
+.\install.bat
 ```
 
-The publish output is framework-dependent; install the .NET 10 Windows Desktop Runtime on machines that do not have it already.
+The installer copies `publish\` to `%LOCALAPPDATA%\WindowsLive`, configures launch at sign-in and starts the app. You can also launch `publish\WindowsLive.exe` directly.
 
-## Install and uninstall
+To remove the installed app and its startup entries, run `uninstall.bat`.
 
-1. Build the publish directory using the command above.
-2. Run `install.bat` from the repository. It copies `publish\` to `%LOCALAPPDATA%\WindowsLive`, configures sign-in startup, and launches the app.
-3. To remove the installed app and its startup entries, run `uninstall.bat`.
+## Make it yours
 
-You can also launch a published build directly from `publish\WindowsLive.exe`.
+The companion **Customizer**, built with WinUI 3, lets you change colours and notch style, enable individual modules, and set your weather location and temperature units.
 
-## Project layout
+The Customizer and notch share `%USERPROFILE%\.windowslive\settings.json`. Changes apply to the running notch straight away. Weather location and unit changes made inside the notch also return to the Customizer.
+
+## Permissions & privacy
+
+Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details and privacy signals depend on the source app and the permissions you grant.
+
+The diagnostic log, `app_debug.log`, is written beside the running executable. It can include application names, notification titles and activity changes. Review it before sharing.
+
+Wi-Fi status reflects this computer's network adapters. Windows Live does not scan the local network or list devices connected to your router.
+
+## Development
+
+### Technology
+
+| Layer | Technology | Purpose |
+| :--- | :--- | :--- |
+| **Application** | C# 14 · .NET 10 | Application logic and background services. |
+| **Notch interface** | WPF · XAML · WPF-UI 4.3.0 | Cards, animation, controls and Fluent icons. |
+| **Customizer** | WinUI 3 · Windows App SDK 1.6 | Companion settings interface. |
+| **Text rendering** | DirectWrite · Vortice.Direct2D1 3.9.0 | Notification text, colour emoji and emoji sequences. |
+| **Media** | Windows Runtime media sessions | Track metadata, artwork, playback and timeline. |
+| **Notifications & calls** | Windows notification listener · UI Automation | Notifications, call windows and Clock alarm controls. |
+| **Audio** | Core Audio COM | Microphone activity, call detection and volume. |
+| **Windows integration** | Win32 P/Invoke · COM | Window positioning, hit testing, topmost behaviour, capture exclusion and sharing. |
+| **Brightness** | System.Management 9.0.2 · WMI | Brightness on supported displays and drivers. |
+| **Startup** | Current-user registry | Launch at sign-in. |
+
+### Repository layout
 
 ```text
-WindowsLive.csproj       WPF project and package references
-App.xaml(.cs)            Application startup, single-instance guard, logging
-MainWindow.xaml(.cs)     Dock layout, compact activity selection, interactions
-Controls/                Reusable notch, icon, progress, and equalizer controls
-Models/                  Activity and media data models
-Services/                Windows integration and activity watchers
-Resources/               Styles and small bundled assets
-install.bat              Install a published build and configure startup
-uninstall.bat            Remove the installed build and startup entries
+WindowsLive.csproj        WPF notch project
+App.xaml(.cs)             Startup, single-instance guard and logging
+MainWindow.xaml(.cs)      Layout, activity selection and interactions
+Controls/                Clock, music, call, alarm, shelf and transfer views
+Models/                  Activity, notification and settings models
+Services/                Windows integrations and background watchers
+Resources/               Styles, icons and bundled assets
+WindowsLive.WinUI3/       Companion Customizer application
+Scripts/                 Settings, window and overlay checks
+docs/                    README visuals and original screenshots
+install.bat              Install the published notch and enable startup
+uninstall.bat            Remove the installed notch and startup entries
 ```
 
-## Configuration and permissions
+### Checks
 
-The WinUI customizer and WPF notch share `%USERPROFILE%\.windowslive\settings.json` and compile the same settings model. Changes to appearance, behavior, and module switches apply to the running notch without restarting it. Weather location and unit changes made in the notch also return to the customizer; the customizer checks for those changes every two seconds while no text field is being edited. Weather refreshes still depend on connectivity and the location service.
+<details>
+<summary><b>Settings and interface checks</b></summary>
 
-Run `powershell -File .\Scripts\Test-SettingsSync.ps1` to check shared-setting round trips, rapid saves, atomic replacement, malformed-file recovery, and watcher disposal. The checks use an isolated temporary directory and leave user settings untouched.
+Run these commands from the repository folder.
 
-Run `powershell -File .\Scripts\Test-NotchSettings.ps1` to exercise the production notch window and XAML through saved settings: geometry, accent, fullscreen behavior, hover expansion, every module switch, and weather location/units/refresh. This host isolates user settings, replaces startup registration and weather HTTP, and disables background system watchers. Hardware detection and weather connectivity still require a live check.
+| Command | Coverage |
+| :--- | :--- |
+| `powershell -File .\Scripts\Test-SettingsSync.ps1` | Settings round-trips, rapid saves, atomic replacement and malformed-file recovery in an isolated folder. |
+| `powershell -File .\Scripts\Test-NotchSettings.ps1` | Saved geometry, accent, fullscreen behaviour, hover, module switches and weather settings. |
+| `powershell -File .\Scripts\Test-NotchSettings.ps1 -PopupOnly` | Popup sizing, long messages and updates, with a preview under `scratch/notch-settings/`. |
+| `powershell -File .\Scripts\Test-OverlayControls.ps1` | Isolated checks of start, stop and restart behaviour, preserving the installed overlay. |
+| `powershell -File .\Scripts\Test-CustomizerMinimumSize.ps1` | Minimum window size, tiny resize requests, minimize and restore against the open Customizer. |
 
-Sliders, switches, and notch style apply immediately. Custom color text applies with **Apply**, and city text applies with **Save & Sync**; changing other controls leaves unfinished text unapplied. Compact width adjusts active activity layouts as well as the idle notch. Disabling a module removes its visible cards and indicators while preserving underlying tasks such as a running timer or recording.
+Hardware detection, weather connectivity, calls and alarms also need live checks with the relevant apps and devices.
 
-Notification and call cards measure their content before resizing. Multi-line messages expand the notch vertically; oversized notifications scroll within the available screen area. `Test-NotchSettings.ps1 -PopupOnly` checks rendered popup geometry, resize completion, long messages/titles, updates, and compact restoration, and saves a preview under `scratch/notch-settings/`.
+</details>
 
-The General page controls the installed overlay by its executable path. Start and Restart wait for its window-ready signal; Stop waits for exit. Startup registration applies even while the overlay is stopped. The customizer's package shares only the Windows startup registry locations and legacy Startup folder with the unpackaged notch, using [Windows flexible virtualization](https://learn.microsoft.com/en-us/windows/msix/desktop/flexible-virtualization). Webcam hover height uses physical screen pixels at the display's current DPI.
+## Community
 
-Run `powershell -File .\Scripts\Test-OverlayControls.ps1` for isolated process-control checks, including delayed readiness, repeated and concurrent commands, restart, startup failure, and preservation of an unrelated executable with the same process name. It leaves the installed overlay untouched.
+Bug reports, documentation improvements and pull requests are welcome.
 
-Windows may ask for access to notifications or other system information the first time a related feature is used. Grant only the access you want Windows Live to use. The app writes its diagnostic log beside the running executable as `app_debug.log`; the log may include detected application names and activity transitions, so review it before sharing.
+| Contribute | Participate | Report a security issue |
+| :--- | :--- | :--- |
+| [Contribution guide](CONTRIBUTING.md) | [Code of Conduct](CODE_OF_CONDUCT.md) | [Security policy](SECURITY.md) |
 
-## Contributing
+---
 
-Bug reports and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. For security concerns, follow [SECURITY.md](SECURITY.md). Everyone participating in the project is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## License
-
-Windows Live is distributed under the [Apache License 2.0](LICENSE). See the license file for permissions, conditions, and limitations.
+<p align="center">
+  <b>Windows Live</b><br>
+  Distributed under the <a href="LICENSE">Apache License 2.0</a>.
+</p>

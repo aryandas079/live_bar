@@ -176,12 +176,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _bluetoothAlertTimer;
     private readonly DispatcherTimer _powerModeAlertTimer;
     private readonly DispatcherTimer _wifiAlertTimer;
-    private readonly DispatcherTimer _dragDropFeedbackTimer;
     private readonly DispatcherTimer _clipboardFeedbackTimer;
     private bool _isWifiAlertActive = false;
-    private bool _isDragActive = false;
-    private bool _isDropFeedbackActive = false;
-    private bool IsFeedbackSurfaceActive => _isDragActive || _isDropFeedbackActive;
+    // The clipboard and shelf have no drag feedback now, so nothing takes over the notch while dragging.
+    private bool IsFeedbackSurfaceActive => false;
     private readonly FocusAssistWatcherService _focusAssistService;
     private readonly NightLightWatcherService _nightLightService;
     private readonly BluetoothWatcherService _bluetoothService;
@@ -249,7 +247,7 @@ public partial class MainWindow : Window
     }
 
     private bool HasActiveContent =>
-        _ringingCall != null ||
+        _ringingCall != null || _ringingAlarm != null ||
         IsRecordingShown ||
         HasTransfers ||
         ShowsTimer ||
@@ -266,7 +264,7 @@ public partial class MainWindow : Window
         _isNotificationAlertActive;
 
     private bool HasActiveAlert =>
-        _ringingCall != null ||
+        _ringingCall != null || _ringingAlarm != null ||
         IsTimerUrgent ||
         _isWifiAlertActive ||
         _isPowerModeAlertActive ||
@@ -291,7 +289,7 @@ public partial class MainWindow : Window
         get
         {
             double baseWidth;
-            if (_ringingCall != null || IsTimerUrgent)
+            if (_ringingCall != null || _ringingAlarm != null || IsTimerUrgent)
             {
                 // The timer view measures itself; AnimateIsland grows the notch to fit.
                 baseWidth = CompactDefaultWidth;
@@ -324,6 +322,10 @@ public partial class MainWindow : Window
             else if (_isNightModeAlertActive)
             {
                 baseWidth = 215.0;
+            }
+            else if (_recording.InCall)
+            {
+                baseWidth = 176.0;
             }
             else if (IsRecordingShown)
             {
@@ -423,15 +425,22 @@ public partial class MainWindow : Window
             _transferWatcher.Changed += () => Dispatcher.BeginInvoke(OnTransfersChanged);
             _copyWatcher.Changed += () => Dispatcher.BeginInvoke(OnTransfersChanged);
             _recordingWatcher.Changed += () => Dispatcher.BeginInvoke(OnRecordingChanged);
+            _callWindows.Changed += () => Dispatcher.BeginInvoke(OnCallWindowChanged);
+            CompactInCallView.HangUpRequested += () => Task.Run(() => CallWindowWatcher.HangUp(_recording.CallApp));
             ExpandedRecordingControls.PauseRequested += () => Task.Run(() => RecordingActions.Pause());
             ExpandedRecordingControls.StopRequested += () => Task.Run(() => RecordingActions.Stop());
             CompactRecordingView.PauseRequested += () => Task.Run(() => RecordingActions.Pause());
             CompactRecordingView.StopRequested += () => Task.Run(() => RecordingActions.Stop());
             CompactRecordingView.ActionsToggled += () => UpdateCompactViewVisibility();
+            ViewClipboardShelf.ShareRequested += ShareShelfFiles;
+            IdleRecordingControls.PauseRequested += () => Task.Run(() => RecordingActions.Pause());
+            IdleRecordingControls.StopRequested += () => Task.Run(() => RecordingActions.Stop());
             _systemMonitor.Changed += () => Dispatcher.BeginInvoke(OnSystemStatsChanged);
             _networkMonitor.Changed += () => Dispatcher.BeginInvoke(new Action(() => ViewTransfers.UpdateNetwork(_networkMonitor.Current)));
             CompactCalendarView.Opened += OpenUpcomingEvent;
             CompactCallView.AcceptRequested += () => OnCallAction(accept: true);
+            CompactAlarmView.SnoozeRequested += () => OnAlarmAction(snooze: true);
+            CompactAlarmView.StopRequested += () => OnAlarmAction(snooze: false);
             CompactCallView.DeclineRequested += () => OnCallAction(accept: false);
             _mediaTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
             _mediaTick.Tick += (_, _) => UpdateMediaProgress();
@@ -456,6 +465,7 @@ public partial class MainWindow : Window
                     if (_settingsService.Current.EnableTransfers) _transferWatcher.Start();
                     if (_settingsService.Current.EnableFileCopyProgress) _copyWatcher.Start();
                     if (_settingsService.Current.EnableRecordingIndicator) _recordingWatcher.Start();
+                    _callWindows.Start();
                     _systemMonitor.Start();
                     _networkMonitor.Start();
                     SetupBluetoothTestTriggerWatcher();
@@ -693,16 +703,6 @@ public partial class MainWindow : Window
                     };
                     CompactPowerModeView.BeginAnimation(OpacityProperty, fadeOut);
                 }
-            };
-
-            _dragDropFeedbackTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(2.0)
-            };
-            _dragDropFeedbackTimer.Tick += (s, e) =>
-            {
-                _dragDropFeedbackTimer.Stop();
-                ResetDragDropState();
             };
 
             _clipboardFeedbackTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -1201,7 +1201,6 @@ public partial class MainWindow : Window
         if (!settings.EnableDragDropClipboard)
         {
             _clipboardFeedbackTimer.Stop();
-            if (IsFeedbackSurfaceActive) ResetDragDropState();
         }
 
         if (_isExpanded && !IsCategoryEnabled(_activeCategory, settings))
@@ -1476,11 +1475,6 @@ public partial class MainWindow : Window
                 Point islandPoint = IslandContainer.TranslatePoint(new Point(0, 0), this);
                 double hitWidth = IslandContainer.ActualWidth;
                 double hitHeight = IslandContainer.ActualHeight;
-                if (_isDragActive)
-                {
-                    hitWidth = Math.Max(hitWidth, DragHoverWidth);
-                    hitHeight = Math.Max(hitHeight, DragHoverHeight);
-                }
                 Rect islandRect = new Rect(islandPoint.X - (hitWidth - IslandContainer.ActualWidth) / 2.0, islandPoint.Y, hitWidth, hitHeight);
 
                 if (islandRect.Contains(windowPoint))
@@ -1542,8 +1536,7 @@ public partial class MainWindow : Window
 
         if (!_isExpanded)
         {
-            if (IsMusicActive || _isNotificationAlertActive || _isChargingAlertActive ||
-                (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard))
+            if (IsMusicActive || _isNotificationAlertActive || _isChargingAlertActive)
             {
                 ExpandDock(fromHover: true);
             }
@@ -1669,10 +1662,6 @@ public partial class MainWindow : Window
         else if (IsSongPlaying)
         {
             _activeCategory = IslandCategory.MediaPlayback;
-        }
-        else if (_shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard)
-        {
-            _activeCategory = IslandCategory.LiveClipboard;
         }
         else
         {
@@ -1808,11 +1797,11 @@ public partial class MainWindow : Window
         ViewAppNotification.Visibility = _activeCategory == IslandCategory.AppNotification ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveActivities.Visibility = _activeCategory == IslandCategory.LiveActivities ? Visibility.Visible : Visibility.Collapsed;
         ViewHardwareLevels.Visibility = _activeCategory == IslandCategory.HardwareVolumeBrightness ? Visibility.Visible : Visibility.Collapsed;
-        ViewLiveClipboard.Visibility = _activeCategory == IslandCategory.LiveClipboard ? Visibility.Visible : Visibility.Collapsed;
         ViewWindowSnapping.Visibility = _activeCategory == IslandCategory.WindowSnapping ? Visibility.Visible : Visibility.Collapsed;
         ViewLiveLyrics.Visibility = _activeCategory == IslandCategory.LiveLyrics ? Visibility.Visible : Visibility.Collapsed;
         ViewIdleClockWeather.Visibility = _activeCategory == IslandCategory.IdleClockWeather ? Visibility.Visible : Visibility.Collapsed;
         ViewTransfers.Visibility = _activeCategory == IslandCategory.BackgroundTransfers ? Visibility.Visible : Visibility.Collapsed;
+        ViewClipboardShelf.Visibility = _activeCategory == IslandCategory.LiveClipboard ? Visibility.Visible : Visibility.Collapsed;
         if (_activeCategory == IslandCategory.BackgroundTransfers)
         {
             ViewTransfers.ShowExpanded(_transferList, _systemStats);
@@ -1847,11 +1836,11 @@ public partial class MainWindow : Window
         IslandCategory.DeviceBattery or IslandCategory.ChargingAnimation => ViewDeviceBattery,
         IslandCategory.LiveActivities => ViewLiveActivities,
         IslandCategory.HardwareVolumeBrightness => ViewHardwareLevels,
-        IslandCategory.LiveClipboard => ViewLiveClipboard,
         IslandCategory.WindowSnapping => ViewWindowSnapping,
         IslandCategory.LiveLyrics => ViewLiveLyrics,
         IslandCategory.IdleClockWeather => ViewIdleClockWeather,
         IslandCategory.BackgroundTransfers => ViewTransfers,
+        IslandCategory.LiveClipboard => ViewClipboardShelf,
         _ => null
     };
 
@@ -1864,6 +1853,7 @@ public partial class MainWindow : Window
             IslandCategory.LiveLyrics => new Size(ExpandedLyricsWidth, ExpandedLyricsHeight),
             IslandCategory.IdleClockWeather => new Size(380, 86),
             IslandCategory.BackgroundTransfers => new Size(420, 86),
+        IslandCategory.LiveClipboard => new Size(384, 150),
             _ => new Size(ExpandedWidth, ExpandedHeight)
         };
         AnimateIsland(preferred.Width, preferred.Height);
@@ -2743,15 +2733,18 @@ public partial class MainWindow : Window
 
         UIElement[] signalParts =
         {
-            CompactWifiIcon,
             CompactHotspotIcon,
             MediaWifiStatusGlyph,
             ClockWifiStatusGlyph
         };
 
+        // The Wi-Fi arcs take a smooth wave: the dot first, then each arc outward.
+        UIElement[] waveParts = { WifiDot, WifiArcInner, WifiArcMid, WifiArcOuter };
+        TimeSpan[] waveOffsets = { TimeSpan.Zero, TimeSpan.FromMilliseconds(170), TimeSpan.FromMilliseconds(340), TimeSpan.FromMilliseconds(510) };
+
         if (!active)
         {
-            foreach (UIElement part in signalParts)
+            foreach (UIElement part in signalParts.Concat(waveParts))
             {
                 if (part == null) continue;
                 try
@@ -2762,6 +2755,25 @@ public partial class MainWindow : Window
                 catch { }
             }
             return;
+        }
+
+        for (int i = 0; i < waveParts.Length; i++)
+        {
+            if (waveParts[i] == null) continue;
+            try
+            {
+                waveParts[i].BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1.0, TimeSpan.FromMilliseconds(620))
+                {
+                    BeginTime = waveOffsets[i],
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever,
+                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+                });
+            }
+            catch (Exception ex)
+            {
+                App.Log($"SetWifiActivityAnimation wave error on index {i}: {ex.Message}");
+            }
         }
 
         TimeSpan[] offsets =
@@ -3096,7 +3108,7 @@ public partial class MainWindow : Window
         var liftAnim = new DoubleAnimation
         {
             From = 0.0,
-            To = -4.5,
+            To = -4.0,
             Duration = TimeSpan.FromMilliseconds(220),
             BeginTime = TimeSpan.FromMilliseconds(250),
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
@@ -3146,7 +3158,7 @@ public partial class MainWindow : Window
         // Start shackle in open unlocked position (unlocked arch)
         LockShackleTranslate.BeginAnimation(TranslateTransform.YProperty, null);
         LockShackleRotate.BeginAnimation(RotateTransform.AngleProperty, null);
-        LockShackleTranslate.Y = -4.5;
+        LockShackleTranslate.Y = -4.0;
         LockShackleRotate.Angle = 42.0;
 
         // Animate island container width to 210.0
@@ -3170,7 +3182,7 @@ public partial class MainWindow : Window
         // 2. Shackle drops securely into the lock body (-4.5 to 0)
         var dropAnim = new DoubleAnimation
         {
-            From = -4.5,
+            From = -4.0,
             To = 0.0,
             Duration = TimeSpan.FromMilliseconds(160),
             BeginTime = TimeSpan.FromMilliseconds(420),
@@ -3522,13 +3534,18 @@ public partial class MainWindow : Window
     private void UpdateActivityDots()
     {
         _lastActivities = CurrentActivities();
-        int others = Math.Max(0, _lastActivities.Count - 1);
-        bool show = others > 0 && !_isExpanded && CompactView.Visibility == Visibility.Visible;
+        // While a new notification is on show, the music does not add its dot: the notification takes the notch.
+        bool notificationOnShow = _isNotificationAlertActive && _currentNotification != null;
+        var dots = _lastActivities.Skip(1)
+            .Where(a => !(notificationOnShow && a.Key == NotchActivity.Media))
+            .Take(3)
+            .ToList();
+        bool show = dots.Count > 0 && !_isExpanded && CompactView.Visibility == Visibility.Visible;
         ActivityDots.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         if (!show) return;
 
         ActivityDots.Children.Clear();
-        foreach (var activity in _lastActivities.Skip(1).Take(3))
+        foreach (var activity in dots)
         {
             ActivityDots.Children.Add(new System.Windows.Shapes.Ellipse
             {
@@ -3582,6 +3599,9 @@ public partial class MainWindow : Window
 
     #region Incoming calls
 
+    private readonly CallWindowWatcher _callWindows = new();
+    private IntPtr _ringingWindow;
+    private IntPtr _dismissedCallWindow;
     private IslandNotification? _ringingCall;
     private bool _callBusy;
 
@@ -3597,8 +3617,100 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The call ends when Windows removes its notification (answered, declined or missed).</summary>
+    /// <summary>
+    /// A call that rings in the app's own window (WhatsApp, Phone Link, Teams...). The card is shown for it, and
+    /// Accept, Decline and Hang up press that window's own buttons.
+    /// </summary>
+    private void OnCallWindowChanged()
+    {
+        var call = _callWindows.Current;
+        if (call == null)
+        {
+            _dismissedCallWindow = IntPtr.Zero;
+            if (_ringingWindow == IntPtr.Zero) return;
+            _ringingWindow = IntPtr.Zero;
+            if (_ringingCall != null)
+            {
+                _ringingCall = null;
+                UpdateCompactViewVisibility();
+            }
+            return;
+        }
+
+        if (call.Window == _dismissedCallWindow) return;
+        if (call.Window == _ringingWindow && _ringingCall != null) return;
+
+        _ringingWindow = call.Window;
+        ShowRingingCall(new IslandNotification
+        {
+            Id = (uint)(call.Window.ToInt64() & 0xFFFFFFFF),
+            AppName = call.App,
+            Title = call.Caller,
+            Message = call.Kind,
+            AppLogo = call.Icon,
+            ReceivedTime = DateTime.Now
+        });
+    }
+
+    #region Alarms
+
+    private IslandNotification? _ringingAlarm;
+
+    private void ShowAlarm(IslandNotification alarm)
+    {
+        _ringingAlarm = alarm;
+        _showActivityList = false;
+        if (_isExpanded) CollapseDock();
+
+        // The message reads "Label • 10:34 PM"; the label is what the alarm was set to say.
+        string[] parts = (alarm.Message ?? "").Replace("\u200E", "").Replace("\u200F", "")
+            .Split('•', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        string label = parts.Length > 1 ? parts[0] : "Alarm";
+        string time = parts.Length > 1 ? parts[^1] : (parts.Length == 1 ? parts[0] : "");
+        CompactAlarmView.Show(label, time);
+        ShowDockSmooth();
+        WindowHelper.EnsureTopMost(this);
+        UpdateCompactViewVisibility();
+    }
+
+    /// <summary>Snooze or Stop: presses the Clock app's own button, so the alarm really stops or snoozes.</summary>
+    private async void OnAlarmAction(bool snooze)
+    {
+        if (_ringingAlarm == null) return;
+        CompactAlarmView.SetBusy(true);
+        CompactAlarmView.SetStatus(snooze ? "Snoozing..." : "Stopping...");
+
+        string[] labels = snooze ? new[] { "Snooze" } : new[] { "Stop", "Dismiss", "Turn off" };
+        var (pressed, _) = await Task.Run(() => ToastAutomation.Press("Clock", "Alarm", labels));
+        if (!pressed)
+        {
+            CompactAlarmView.SetBusy(false);
+            CompactAlarmView.SetStatus("Open Clock to change it");
+            App.Log("Alarm: the Clock app's button was not reachable");
+            return;
+        }
+
+        CompactAlarmView.SetStatus(snooze ? "Snoozed" : "Stopped");
+        await Task.Delay(700);
+        _ringingAlarm = null;
+        UpdateCompactViewVisibility();
+    }
+
+    /// <summary>The alarm ends when Windows removes its notification.</summary>
+    private void SyncAlarm()
+    {
+        if (_ringingAlarm == null) return;
+        bool still = _notificationService.ActiveNotifications.Any(n => n.Id == _ringingAlarm.Id);
+        if (still) return;
+        _ringingAlarm = null;
+        UpdateCompactViewVisibility();
+    }
+
+    #endregion
+
     private void SyncRingingCall()
     {
+        if (_ringingWindow != IntPtr.Zero) return;
         if (_ringingCall == null || _callBusy) return;
         var current = _notificationService.ActiveNotifications.FirstOrDefault(n => n.Id == _ringingCall.Id);
         if (current == null || !current.IsRinging)
@@ -3632,6 +3744,29 @@ public partial class MainWindow : Window
     private async void OnCallAction(bool accept)
     {
         if (_ringingCall is not { } call || _callBusy) return;
+
+        if (_ringingWindow != IntPtr.Zero)
+        {
+            IntPtr window = _ringingWindow;
+            _callBusy = true;
+            CompactCallView.SetBusy(true);
+            CompactCallView.SetStatus(accept ? "Accepting..." : "Declining...");
+            bool done = await Task.Run(() => CallWindowWatcher.Press(window, accept));
+            _callBusy = false;
+            if (!done)
+            {
+                CompactCallView.SetBusy(false);
+                CompactCallView.SetStatus("Couldn't press that. Answer in the app.");
+                return;
+            }
+            _dismissedCallWindow = window;
+            await Task.Delay(400);
+            _ringingWindow = IntPtr.Zero;
+            _ringingCall = null;
+            UpdateCompactViewVisibility();
+            return;
+        }
+
         _callBusy = true;
         CompactCallView.SetBusy(true);
         CompactCallView.SetStatus(accept ? "Accepting…" : "Declining…");
@@ -3718,9 +3853,14 @@ public partial class MainWindow : Window
     {
         Dispatcher.Invoke(() =>
         {
-            if (!_settingsService.Current.EnableDragDropClipboard || IsFeedbackSurfaceActive || !CanAutoShowDock) return;
+            if (!_settingsService.Current.EnableDragDropClipboard) return;
+            ViewClipboardShelf.AddClipboardText(text);
+            if (IsFeedbackSurfaceActive || !CanAutoShowDock) return;
             _clipboardFeedbackTimer.Stop();
             _clipboardFeedbackTimer.Start();
+            // Open the clipboard card the first time something is copied; while it is open, it updates in place.
+            if (!_isExpanded) ExpandDock(IslandCategory.LiveClipboard, fromHover: false);
+            else if (_activeCategory == IslandCategory.LiveClipboard) ResizeExpandedDock();
             UpdateCompactViewVisibility();
         });
     }
@@ -4049,6 +4189,12 @@ public partial class MainWindow : Window
 
         _calendar.CaptureReminder($"{notif.AppName} {notif.AppId}", notif.Title, notif.Message);
 
+        if (notif.IsAlarm)
+        {
+            ShowAlarm(notif);
+            return;
+        }
+
         if (notif.IsRinging)
         {
             ShowRingingCall(notif);
@@ -4118,7 +4264,11 @@ public partial class MainWindow : Window
     private bool IsRecordingShown => _recording.Active && (_settingsService?.Current.EnableRecordingIndicator ?? true);
 
     /// <summary>A song: the notch shows it. Videos and other media keep the notch clear behind a play button.</summary>
-    private bool IsSongPlaying => IsMusicActive && _mediaManager?.CurrentTrack is { } t && !LyricsService.IsVideoTitle(t.Title) && !LyricsService.IsVideoTitle(t.Artist);
+    private bool IsSongPlaying => IsMusicActive && _mediaManager?.CurrentTrack is { } t && !LyricsService.IsVideoTitle(t.Title) && !LyricsService.IsVideoTitle(t.Artist)
+        // Web players may be playing any video, so their media shows the song card only when the title says it is a lyric or audio version.
+        && (!t.IsBrowser
+            || System.Text.RegularExpressions.Regex.IsMatch(t.Title + " " + t.Artist, @"lyric|official\s*audio|\baudio\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            || System.Text.RegularExpressions.Regex.IsMatch(ForegroundWindowTitle.Read(), @"Spotify|YouTube Music|Apple Music|SoundCloud|Deezer|Tidal|\u2022", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
 
     private bool IsOtherMediaActive => IsMusicActive && !IsSongPlaying;
 
@@ -4132,6 +4282,150 @@ public partial class MainWindow : Window
         _autoCollapseTimer.Interval = TimeSpan.FromSeconds(2.5);
         SwitchCategory(IslandCategory.BackgroundTransfers);
     }
+    private void IslandContainer_PreviewDragEnter(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop) || !_settingsService.Current.EnableDragDropClipboard) return;
+        ViewClipboardShelf.ShowShelf();
+        if (!_isExpanded) ExpandDock(IslandCategory.LiveClipboard, fromHover: false);
+        else SwitchCategory(IslandCategory.LiveClipboard);
+    }
+
+    private void IslandContainer_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void IslandContainer_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            ViewClipboardShelf.AddFiles(files);
+            e.Handled = true;
+        }
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+
+    private static async Task CenterNativeShareSheetAsync(IntPtr shareHostHwnd)
+    {
+        // The Share system dialog is created asynchronously by the shell. Retry briefly
+        // until its owned window exists, then center that actual window in the host's
+        // monitor work area. Windows Share ignores the host's y coordinate when placing
+        // the sheet, so move the created system window itself.
+        for (int attempt = 0; attempt < 16; attempt++)
+        {
+            await Task.Delay(125);
+            IntPtr shareSheet = IntPtr.Zero;
+            EnumWindows((candidate, _) =>
+            {
+                if (!IsWindowVisible(candidate) || candidate == shareHostHwnd)
+                {
+                    return true;
+                }
+
+                // Only the share sheet itself: titled "Share" and sheet-sized. The notch's own owned
+                // helper windows are skipped, so they cannot be moved by mistake.
+                bool isOwnedByHost = GetWindow(candidate, GwOwner) == shareHostHwnd;
+                var title = new StringBuilder(64);
+                GetWindowText(candidate, title, title.Capacity);
+                bool isNamedShare = string.Equals(title.ToString(), "Share", StringComparison.OrdinalIgnoreCase);
+                // Windows draws the share sheet in its own host process; match that process too.
+                GetWindowThreadProcessId(candidate, out uint ownerPid);
+                bool isShareHost = false;
+                try
+                {
+                    isShareHost = string.Equals(Process.GetProcessById((int)ownerPid).ProcessName, "ShareHost", StringComparison.OrdinalIgnoreCase);
+                }
+                catch
+                {
+                    // The process may have exited; not the share sheet.
+                }
+                if (!isOwnedByHost && !isNamedShare && !isShareHost) return true;
+                if (!GetWindowRect(candidate, out var sheetRect)) return true;
+                if (sheetRect.Right - sheetRect.Left < 300 || sheetRect.Bottom - sheetRect.Top < 300) return true;
+                shareSheet = candidate;
+                return false;
+            }, IntPtr.Zero);
+
+            if (shareSheet == IntPtr.Zero || !GetWindowRect(shareSheet, out var shareRect))
+            {
+                continue;
+            }
+
+            int width = shareRect.Right - shareRect.Left;
+            int height = shareRect.Bottom - shareRect.Top;
+            IntPtr monitor = MonitorFromWindow(shareHostHwnd, MonitorDefaultToNearest);
+            var monitorInfo = new NativeMonitorInfo { Size = Marshal.SizeOf<NativeMonitorInfo>() };
+            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref monitorInfo)) continue;
+            int hostCenterX = (monitorInfo.Work.Left + monitorInfo.Work.Right) / 2;
+            int hostCenterY = (monitorInfo.Work.Top + monitorInfo.Work.Bottom) / 2;
+            SetWindowPos(shareSheet, IntPtr.Zero,
+                hostCenterX - (width / 2),
+                hostCenterY - (height / 2),
+                0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            App.Log($"Centered native Windows Share UI on pass {attempt + 1}.");
+        }
+
+        App.Log("Finished native Windows Share UI centering passes.");
+    }
+
+    private DataTransferManager? _shareManager;
+
+    /// <summary>Opens the Windows share sheet with these files, the same sheet other apps use.</summary>
+    private void ShareShelfFiles(string[] paths)
+    {
+        try
+        {
+            IntPtr hwnd = new WindowInteropHelper(this).Handle;
+            Guid iid = new Guid("A5CAEE9B-8708-49D1-8D36-67D25A8DA00C");
+            var interop = DataTransferManager.As<IDataTransferManagerInterop>();
+            IntPtr managerPtr = interop.GetForWindow(hwnd, ref iid);
+            _shareManager = WinRT.MarshalInterface<DataTransferManager>.FromAbi(managerPtr);
+            _shareManager.DataRequested += async (s, args) =>
+            {
+                var deferral = args.Request.GetDeferral();
+                try
+                {
+                    var items = new List<IStorageItem>();
+                    foreach (string path in paths)
+                    {
+                        items.Add(await StorageFile.GetFileFromPathAsync(path));
+                    }
+                    args.Request.Data.Properties.Title = "Share from the shelf";
+                    args.Request.Data.SetStorageItems(items);
+                }
+                catch (Exception ex)
+                {
+                    App.Log($"Share: {ex.Message}");
+                }
+                finally
+                {
+                    deferral.Complete();
+                }
+            };
+            SetForegroundWindow(hwnd);
+            App.Log($"Share: opening the share sheet for {paths.Length} file(s).");
+            interop.ShowShareUIForWindow(hwnd);
+            _ = CenterNativeShareSheetAsync(hwnd);
+        }
+        catch (Exception ex)
+        {
+            App.Log($"Share failed: {ex.Message}");
+        }
+    }
+
+    private void IdleClipboardButton_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (_isExpanded) SwitchCategory(IslandCategory.LiveClipboard);
+        else ExpandDock(IslandCategory.LiveClipboard, fromHover: false);
+    }
+
     private void ExpandedMediaPlay_MouseDown(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
@@ -4172,6 +4466,8 @@ public partial class MainWindow : Window
         bool show = _isExpanded && _recording.Active && (_settingsService?.Current.EnableRecordingIndicator ?? true);
         if (!show) ExpandedRecordingControls.HideActions();
         ExpandedRecordingControls.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        IdleRecordingControls.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        IdleRecordingControls.SetAllowActions(ExpandedRecordingControls.AllowActions);
     }
 
     private void OnNotificationsChanged()
@@ -4180,6 +4476,7 @@ public partial class MainWindow : Window
         {
             if (!_settingsService.Current.EnableNotifications) return;
             SyncRingingCall();
+            SyncAlarm();
             if (!_isNotificationAlertActive)
             {
                 _currentNotification = null;
@@ -4223,14 +4520,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_isDragActive || _isDropFeedbackActive || _dragDropFeedbackTimer.IsEnabled)
-        {
-            SetWifiActivityAnimation(false);
-            CompactView.Visibility = Visibility.Collapsed;
-            ExpandedContainer.Visibility = Visibility.Collapsed;
-            return;
-        }
-
         // Recover from stale expanded/animation visibility state. A background
         // activity should always have a visible compact presentation when collapsed.
         CompactView.Visibility = Visibility.Visible;
@@ -4249,6 +4538,7 @@ public partial class MainWindow : Window
         FrameworkElement? nextView = true switch
         {
             _ when _ringingCall != null => CompactCallView,
+            _ when _ringingAlarm != null => CompactAlarmView,
             _ when _showActivityList => CompactActivityList,
             _ when IsTimerUrgent => CompactTimerView,
             _ when _isUnlockAlertActive => CompactUnlockView,
@@ -4260,6 +4550,7 @@ public partial class MainWindow : Window
             _ when _isBluetoothAlertActive => CompactBluetoothCard,
             _ when _isWifiAlertActive && IsWifiActivityActive => CompactWifiView,
             _ when _isNotificationAlertActive && _currentNotification != null => CompactNotificationView,
+            _ when _recording.InCall => CompactInCallView,
             _ when IsRecordingShown => CompactRecordingView,
             _ when IsSplitActive => SplitLeadingMediaView,
             _ when ShowsTimer => CompactTimerView,
@@ -4268,17 +4559,12 @@ public partial class MainWindow : Window
             _ when IsOtherMediaActive => CompactMediaPlayButton,
             _ when _clipboardFeedbackTimer.IsEnabled => CompactClipboardFeedback,
             _ when HasTransfers => CompactTransferView,
-            _ when _shelfItems.Count > 0 && _settingsService.Current.EnableDragDropClipboard => CompactShelfView,
             _ => null
         };
 
-        if (nextView == CompactShelfView)
-        {
-            CompactShelfCountText.Text = _shelfItems.Count == 1 ? "1 held" : $"{_shelfItems.Count} held";
-        }
-
         if (nextView == CompactTimerView) ShowTimerPanel();
         if (nextView == CompactRecordingView) CompactRecordingView.Show(_recording);
+        if (nextView == CompactInCallView) CompactInCallView.SetApp(_recording.CallApp);
         if (nextView == CompactTransferView) CompactTransferView.ShowCompact(_transferList[0]);
         UpdateActivityDots();
         if (nextView == CompactActivityList) CompactActivityList.Show(_lastActivities);
@@ -4897,737 +5183,4 @@ public partial class MainWindow : Window
         }
     }
 
-    #region Open Clipboard Drag-and-Drop Interaction
-
-    private const double DragHoverWidth = 440.0;
-    private const double DragHoverHeight = 112.0;
-
-    private sealed class ShelfItem
-    {
-        public string DisplayName { get; init; } = "";
-        public string ToolTipText { get; init; } = "";
-        public string? FilePath { get; init; }
-        public string? TextContent { get; init; }
-        public System.Windows.Media.Imaging.BitmapSource? ImageContent { get; init; }
-        public System.Windows.Media.ImageSource? Thumbnail { get; init; }
-    }
-
-    private readonly System.Collections.ObjectModel.ObservableCollection<ShelfItem> _shelfItems = new();
-    private bool _isDraggingOutOfShelf;
-    private Point _shelfDragStartPoint;
-    private ShelfItem? _shelfDragCandidate;
-
-    private void IslandContainer_PreviewDragEnter(object sender, DragEventArgs e)
-    {
-        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
-        {
-            e.Effects = DragDropEffects.None;
-            e.Handled = true;
-            return;
-        }
-        App.Log($"DragEnter: DataFormats={string.Join(", ", e.Data.GetFormats())}");
-        e.Handled = true;
-        _isDragActive = true;
-        _isDropFeedbackActive = false;
-        _dragDropFeedbackTimer.Stop();
-        _isExpanded = false;
-        CompactView.BeginAnimation(OpacityProperty, null);
-        ExpandedContainer.BeginAnimation(OpacityProperty, null);
-        CompactView.Visibility = Visibility.Collapsed;
-        ExpandedContainer.Visibility = Visibility.Collapsed;
-        _notchSize.MoveTo(DragHoverWidth, DragHoverHeight);
-
-        DragDropFeedbackOverlay.Visibility = Visibility.Visible;
-        DragDropFeedbackOverlay.Opacity = 1.0;
-        DragShelfIndicator.Visibility = Visibility.Visible;
-        DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
-        DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
-
-        UpdateDragHoverIndicators(e.GetPosition(IslandContainer));
-        e.Effects = DragDropEffects.Copy;
-    }
-
-    private void IslandContainer_PreviewDragOver(object sender, DragEventArgs e)
-    {
-        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
-        {
-            e.Effects = DragDropEffects.None;
-            e.Handled = true;
-            return;
-        }
-        e.Handled = true;
-        _isDragActive = true;
-        UpdateDragHoverIndicators(e.GetPosition(IslandContainer));
-        e.Effects = DragDropEffects.Copy;
-    }
-
-    private void UpdateDragHoverIndicators(Point pos)
-    {
-        double width = IslandContainer.ActualWidth > 0 ? IslandContainer.ActualWidth : DragHoverWidth;
-        double ratio = Math.Clamp(pos.X / width, 0.0, 1.0);
-
-        DragShelfIndicator.Visibility = Visibility.Visible;
-        if (ratio < 0.24)
-        {
-            DragCopyIndicator.Visibility = Visibility.Visible;
-            DragShareIndicator.Visibility = Visibility.Collapsed;
-            DragShelfIndicator.Opacity = 0.45;
-        }
-        else if (ratio > 0.76)
-        {
-            DragCopyIndicator.Visibility = Visibility.Collapsed;
-            DragShareIndicator.Visibility = Visibility.Visible;
-            DragShelfIndicator.Opacity = 0.45;
-        }
-        else
-        {
-            DragCopyIndicator.Visibility = Visibility.Collapsed;
-            DragShareIndicator.Visibility = Visibility.Collapsed;
-            DragShelfIndicator.Opacity = 1.0;
-        }
-    }
-
-    private void IslandContainer_QueryContinueDrag(object sender, QueryContinueDragEventArgs e)
-    {
-        if (_isDragActive && e.Action == DragAction.Cancel)
-        {
-            ResetDragDropState();
-        }
-    }
-
-    private void IslandContainer_PreviewDrop(object sender, DragEventArgs e)
-    {
-        if (!_settingsService.Current.EnableDragDropClipboard || _isDraggingOutOfShelf)
-        {
-            e.Effects = DragDropEffects.None;
-            e.Handled = true;
-            return;
-        }
-        e.Handled = true;
-        Point dropPos = e.GetPosition(IslandContainer);
-        double width = IslandContainer.ActualWidth > 0 ? IslandContainer.ActualWidth : DragHoverWidth;
-        double ratio = Math.Clamp(dropPos.X / width, 0.0, 1.0);
-        App.Log($"PreviewDrop: ratio={ratio:F2}, Pos=({dropPos.X:F1}, {dropPos.Y:F1}), Formats={string.Join(", ", e.Data.GetFormats())}");
-
-        DragCopyIndicator.Visibility = Visibility.Collapsed;
-        DragShelfIndicator.Visibility = Visibility.Collapsed;
-        DragShareIndicator.Visibility = Visibility.Collapsed;
-        DragShelfIndicator.Visibility = Visibility.Collapsed;
-
-        if (ratio < 0.24)
-        {
-            BeginDropFeedback();
-            ExecuteCopyDrop(e.Data);
-        }
-        else if (ratio > 0.76)
-        {
-            BeginDropFeedback();
-            ExecuteShareDrop(e.Data);
-        }
-        else
-        {
-            AddDroppedItemsToShelf(e.Data);
-        }
-    }
-
-    private void AddDroppedItemsToShelf(IDataObject data)
-    {
-        try
-        {
-            if (ShelfItemsList.ItemsSource == null)
-            {
-                ShelfItemsList.ItemsSource = _shelfItems;
-            }
-
-            bool added = false;
-
-            if (data.GetDataPresent(DataFormats.FileDrop))
-            {
-                if (data.GetData(DataFormats.FileDrop) is string[] files)
-                {
-                    foreach (string file in files)
-                    {
-                        if (string.IsNullOrWhiteSpace(file)) continue;
-                        if (_shelfItems.Any(i => string.Equals(i.FilePath, file, StringComparison.OrdinalIgnoreCase)))
-                            continue;
-
-                        System.Windows.Media.ImageSource? thumb = null;
-                        if (IsImageExtension(Path.GetExtension(file)) && File.Exists(file))
-                        {
-                            try
-                            {
-                                var bmp = new System.Windows.Media.Imaging.BitmapImage();
-                                bmp.BeginInit();
-                                bmp.DecodePixelWidth = 64;
-                                bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                                bmp.UriSource = new Uri(file);
-                                bmp.EndInit();
-                                bmp.Freeze();
-                                thumb = bmp;
-                            }
-                            catch { }
-                        }
-
-                        thumb ??= NotificationWatcherService.TryLoadShellIcon(file);
-
-                        string name = Path.GetFileName(file);
-                        if (string.IsNullOrWhiteSpace(name)) name = file;
-
-                        _shelfItems.Add(new ShelfItem
-                        {
-                            DisplayName = name,
-                            ToolTipText = file,
-                            FilePath = file,
-                            Thumbnail = thumb
-                        });
-                        added = true;
-                    }
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.Bitmap))
-            {
-                if (data.GetData(DataFormats.Bitmap) is System.Windows.Media.Imaging.BitmapSource bmp)
-                {
-                    if (!bmp.IsFrozen) bmp.Freeze();
-                    _shelfItems.Add(new ShelfItem
-                    {
-                        DisplayName = $"Image {_shelfItems.Count + 1}",
-                        ToolTipText = "Dropped Image",
-                        ImageContent = bmp,
-                        Thumbnail = bmp
-                    });
-                    added = true;
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.UnicodeText) || data.GetDataPresent(DataFormats.Text))
-            {
-                string? text = (data.GetData(DataFormats.UnicodeText) as string) ?? (data.GetData(DataFormats.Text) as string);
-                if (!string.IsNullOrWhiteSpace(text))
-                {
-                    string preview = text.Trim().Replace("\r", " ").Replace("\n", " ");
-                    _shelfItems.Add(new ShelfItem
-                    {
-                        DisplayName = preview.Length > 18 ? preview[..18] + "…" : preview,
-                        ToolTipText = text,
-                        TextContent = text,
-                        Thumbnail = NotificationWatcherService.TryLoadShellIcon(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\notepad.exe")
-                    });
-                    added = true;
-                }
-            }
-
-            _isDropFeedbackActive = false;
-            _isDragActive = false;
-            DragDropFeedbackOverlay.Visibility = Visibility.Collapsed;
-            UpdateShelfHeader();
-
-            if (added || _shelfItems.Count > 0)
-            {
-                _isExpanded = false;
-                ExpandDock(IslandCategory.LiveClipboard);
-            }
-            else
-            {
-                ResetDragDropState();
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"AddDroppedItemsToShelf error: {ex.Message}");
-            ResetDragDropState();
-        }
-    }
-
-    private void UpdateShelfHeader()
-    {
-        ShelfHeaderCountText.Text = _shelfItems.Count == 1 ? "1 item" : $"{_shelfItems.Count} items";
-    }
-
-    private void ShelfItemCard_MouseDown(object sender, MouseButtonEventArgs e)
-    {
-        if (sender is FrameworkElement fe && fe.DataContext is ShelfItem item)
-        {
-            _shelfDragStartPoint = e.GetPosition(this);
-            _shelfDragCandidate = item;
-        }
-    }
-
-    private void ShelfItemCard_MouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || _shelfDragCandidate == null) return;
-        Point pos = e.GetPosition(this);
-        if (Math.Abs(pos.X - _shelfDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
-            Math.Abs(pos.Y - _shelfDragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
-        {
-            return;
-        }
-
-        ShelfItem item = _shelfDragCandidate;
-        _shelfDragCandidate = null;
-        if (sender is DependencyObject dragSource)
-        {
-            var dataObj = new DataObject();
-            if (!string.IsNullOrEmpty(item.FilePath))
-            {
-                dataObj.SetData(DataFormats.FileDrop, new[] { item.FilePath });
-            }
-            else if (item.ImageContent != null)
-            {
-                dataObj.SetData(DataFormats.Bitmap, item.ImageContent);
-            }
-            else if (!string.IsNullOrEmpty(item.TextContent))
-            {
-                dataObj.SetData(DataFormats.UnicodeText, item.TextContent);
-            }
-            else
-            {
-                return;
-            }
-
-            _isDraggingOutOfShelf = true;
-            try
-            {
-                DragDrop.DoDragDrop(dragSource, dataObj, DragDropEffects.Copy);
-            }
-            finally
-            {
-                _isDraggingOutOfShelf = false;
-            }
-        }
-    }
-
-    private void RemoveShelfItem_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (sender is FrameworkElement fe && fe.Tag is ShelfItem item)
-        {
-            _shelfItems.Remove(item);
-            UpdateShelfHeader();
-            if (_shelfItems.Count == 0)
-            {
-                CollapseDock();
-                UpdateCompactViewVisibility();
-            }
-        }
-    }
-
-    private void ShelfCopyAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shelfItems.Count == 0) return;
-        try
-        {
-            var files = _shelfItems.Where(i => !string.IsNullOrEmpty(i.FilePath)).Select(i => i.FilePath!).ToArray();
-            if (files.Length > 0)
-            {
-                var col = new System.Collections.Specialized.StringCollection();
-                col.AddRange(files);
-                System.Windows.Clipboard.SetFileDropList(col);
-            }
-            else if (_shelfItems.FirstOrDefault(i => i.ImageContent != null) is { ImageContent: not null } imgItem)
-            {
-                System.Windows.Clipboard.SetImage(imgItem.ImageContent);
-            }
-            else
-            {
-                string joined = string.Join(Environment.NewLine, _shelfItems.Where(i => i.TextContent != null).Select(i => i.TextContent));
-                if (!string.IsNullOrEmpty(joined)) System.Windows.Clipboard.SetText(joined);
-            }
-
-            BeginDropFeedback();
-            DragCopiedSuccessIndicator.Visibility = Visibility.Visible;
-            CompleteDropFeedback();
-        }
-        catch (Exception ex)
-        {
-            App.Log($"ShelfCopyAll error: {ex.Message}");
-        }
-    }
-
-    private void ShelfShareAll_Click(object sender, RoutedEventArgs e)
-    {
-        if (_shelfItems.Count == 0) return;
-        string? firstFile = _shelfItems.FirstOrDefault(i => !string.IsNullOrEmpty(i.FilePath))?.FilePath;
-        string? text = firstFile == null
-            ? string.Join(Environment.NewLine, _shelfItems.Where(i => i.TextContent != null).Select(i => i.TextContent))
-            : null;
-        OpenWindowsShareDialog(firstFile, text);
-    }
-
-    private void ShelfClear_Click(object sender, RoutedEventArgs e)
-    {
-        _shelfItems.Clear();
-        UpdateShelfHeader();
-        CollapseDock();
-        UpdateCompactViewVisibility();
-    }
-
-    private async void ExecuteCopyDrop(IDataObject data)
-    {
-        try
-        {
-            bool copied = false;
-            if (data.GetDataPresent(DataFormats.FileDrop))
-            {
-                var files = (string[]?)data.GetData(DataFormats.FileDrop);
-                if (files != null && files.Length > 0)
-                {
-                    bool isImage = files.Length == 1 && IsImageExtension(Path.GetExtension(files[0]));
-                    if (isImage && File.Exists(files[0]))
-                    {
-                        try
-                        {
-                            var bmp = new System.Windows.Media.Imaging.BitmapImage();
-                            bmp.BeginInit();
-                            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
-                            bmp.UriSource = new Uri(files[0]);
-                            bmp.EndInit();
-                            bmp.Freeze();
-
-                            // Put pixels, rather than a file reference, on the standard
-                            // clipboard. This lets paste targets and clipboard history
-                            // receive an actual image instead of a filesystem path.
-                            System.Windows.Clipboard.SetImage(bmp);
-
-                            var imagePackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                            var imageFile = await StorageFile.GetFileFromPathAsync(files[0]);
-                            imagePackage.SetBitmap(Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(imageFile));
-                            Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(imagePackage,
-                                new ClipboardContentOptions { IsAllowedInHistory = true, IsRoamable = true });
-                            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-                            App.Log($"Copied image pixels to clipboard: {files[0]}");
-                        }
-                        catch (Exception imageEx)
-                        {
-                            App.Log($"Image clipboard copy error: {imageEx.Message}");
-                        }
-                    }
-                    else
-                    {
-                        // Files retain their native file-drop representation.
-                        var fileCollection = new System.Collections.Specialized.StringCollection();
-                        fileCollection.AddRange(files);
-                        var dataObj = new System.Windows.DataObject();
-                        dataObj.SetFileDropList(fileCollection);
-                        dataObj.SetText(string.Join(Environment.NewLine, files));
-                        System.Windows.Clipboard.SetDataObject(dataObj, true);
-
-                        try
-                        {
-                            var filePackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                            filePackage.RequestedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
-                            var items = new System.Collections.Generic.List<IStorageItem>();
-                            foreach (var f in files)
-                            {
-                                if (File.Exists(f)) items.Add(await StorageFile.GetFileFromPathAsync(f));
-                                else if (Directory.Exists(f)) items.Add(await StorageFolder.GetFolderFromPathAsync(f));
-                            }
-                            if (items.Count > 0)
-                            {
-                                filePackage.SetStorageItems(items);
-                            }
-                            filePackage.SetText(string.Join(Environment.NewLine, files));
-                            Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(filePackage,
-                                new ClipboardContentOptions { IsAllowedInHistory = true, IsRoamable = true });
-                            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-                        }
-                        catch (Exception fileEx)
-                        {
-                            App.Log($"File clipboard history copy error: {fileEx.Message}");
-                        }
-                        copied = true;
-                    }
-
-                    App.Log($"Copied {files.Length} files to clipboard: {string.Join(", ", files)}");
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.UnicodeText))
-            {
-                string? text = data.GetData(DataFormats.UnicodeText) as string;
-                if (!string.IsNullOrEmpty(text))
-                {
-                    System.Windows.Clipboard.SetText(text);
-                    try
-                    {
-                        var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                        dp.SetText(text);
-                        var options = new ClipboardContentOptions
-                        {
-                            IsAllowedInHistory = true,
-                            IsRoamable = true
-                        };
-                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(dp, options);
-                        Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-                    }
-                    catch { }
-
-                    copied = true;
-                    App.Log($"Copied UnicodeText to clipboard ({text.Length} chars)");
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.Text))
-            {
-                string? text = data.GetData(DataFormats.Text) as string;
-                if (!string.IsNullOrEmpty(text))
-                {
-                    System.Windows.Clipboard.SetText(text);
-                    try
-                    {
-                        var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                        dp.SetText(text);
-                        var options = new ClipboardContentOptions
-                        {
-                            IsAllowedInHistory = true,
-                            IsRoamable = true
-                        };
-                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(dp, options);
-                        Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-                    }
-                    catch { }
-
-                    copied = true;
-                    App.Log($"Copied Text to clipboard ({text.Length} chars)");
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.Bitmap))
-            {
-                var bmp = data.GetData(DataFormats.Bitmap) as BitmapSource;
-                if (bmp != null)
-                {
-                    System.Windows.Clipboard.SetImage(bmp);
-                    copied = true;
-                    App.Log("Copied image to clipboard");
-                }
-            }
-
-            if (copied)
-            {
-                // Pop out confirmed "Copied" on its own surface, never over media controls.
-                DragCopiedSuccessIndicator.Visibility = Visibility.Visible;
-                DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
-                CompleteDropFeedback();
-            }
-            else
-            {
-                ResetDragDropState();
-            }
-        }
-        catch (Exception ex)
-        {
-            App.Log($"Error executing copy drop: {ex.Message}");
-            ResetDragDropState();
-        }
-    }
-
-    private void ExecuteShareDrop(IDataObject data)
-    {
-        try
-        {
-            DragShareSuccessIndicator.Visibility = Visibility.Visible;
-            DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
-
-            // Extract file or text to share
-            string? firstFile = null;
-            string? textContent = null;
-
-            if (data.GetDataPresent(DataFormats.FileDrop))
-            {
-                var files = (string[]?)data.GetData(DataFormats.FileDrop);
-                if (files != null && files.Length > 0)
-                {
-                    firstFile = files[0];
-                    App.Log($"Share dropped file: {firstFile}");
-                }
-            }
-            else if (data.GetDataPresent(DataFormats.UnicodeText))
-            {
-                textContent = data.GetData(DataFormats.UnicodeText) as string;
-                App.Log("Share dropped text");
-            }
-            else if (data.GetDataPresent(DataFormats.Text))
-            {
-                textContent = data.GetData(DataFormats.Text) as string;
-                App.Log("Share dropped text");
-            }
-
-            // Launch Windows native Share Menu
-            OpenWindowsShareDialog(firstFile, textContent);
-            CompleteDropFeedback();
-        }
-        catch (Exception ex)
-        {
-            App.Log($"Error executing share drop: {ex.Message}");
-            ResetDragDropState();
-        }
-    }
-
-    private void OpenWindowsShareDialog(string? filePath, string? textContent)
-    {
-        try
-        {
-            App.Log($"OpenWindowsShareDialog: filePath='{filePath}', textContent='{textContent}'");
-            IntPtr hostHwnd = new WindowInteropHelper(this).Handle;
-            if (hostHwnd == IntPtr.Zero)
-            {
-                App.Log("Share sheet could not open because the notch window has no handle.");
-                return;
-            }
-
-            Guid dtmIid = new Guid("a5caee9b-8708-49d1-8d36-67d25a8da00c");
-            var interop = DataTransferManager.As<IDataTransferManagerInterop>();
-            IntPtr pDtm = interop.GetForWindow(hostHwnd, ref dtmIid);
-            var dtm = WinRT.MarshalInterface<DataTransferManager>.FromAbi(pDtm);
-
-            dtm.DataRequested += async (sender, args) =>
-            {
-                var deferral = args.Request.GetDeferral();
-                try
-                {
-                    if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
-                    {
-                        args.Request.Data.Properties.Title = Path.GetFileName(filePath);
-                        var storageFile = await StorageFile.GetFileFromPathAsync(filePath);
-                        args.Request.Data.SetStorageItems(new[] { storageFile });
-                        App.Log($"Share Sheet: attached storage file '{filePath}'");
-                    }
-                    else if (!string.IsNullOrEmpty(textContent))
-                    {
-                        args.Request.Data.Properties.Title = "Shared Text";
-                        args.Request.Data.SetText(textContent);
-                    }
-                }
-                catch (Exception dataEx)
-                {
-                    App.Log($"Share data error: {dataEx.Message}");
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            };
-
-            WindowHelper.SetActivationEnabled(this, true);
-            Activate();
-            interop.ShowShareUIForWindow(hostHwnd);
-            App.Log("Requested native Windows Share UI from the notch window.");
-            _ = CenterNativeShareSheetAsync(hostHwnd);
-        }
-        catch (Exception ex)
-        {
-            App.Log($"Share invocation error: {ex.Message}");
-        }
-    }
-
-    private static async Task CenterNativeShareSheetAsync(IntPtr shareHostHwnd)
-    {
-        // The Share system dialog is created asynchronously by the shell. Retry briefly
-        // until its owned window exists, then center that actual window in the host's
-        // monitor work area. Windows Share ignores the host's y coordinate when placing
-        // the sheet, so move the created system window itself.
-        for (int attempt = 0; attempt < 16; attempt++)
-        {
-            await Task.Delay(125);
-            IntPtr shareSheet = IntPtr.Zero;
-            EnumWindows((candidate, _) =>
-            {
-                if (!IsWindowVisible(candidate) || candidate == shareHostHwnd)
-                {
-                    return true;
-                }
-
-                bool isOwnedByHost = GetWindow(candidate, GwOwner) == shareHostHwnd;
-                var title = new StringBuilder(64);
-                GetWindowText(candidate, title, title.Capacity);
-                if (isOwnedByHost || string.Equals(title.ToString(), "Share", StringComparison.OrdinalIgnoreCase))
-                {
-                    shareSheet = candidate;
-                    return false;
-                }
-                return true;
-            }, IntPtr.Zero);
-
-            if (shareSheet == IntPtr.Zero || !GetWindowRect(shareSheet, out var shareRect))
-            {
-                continue;
-            }
-
-            int width = shareRect.Right - shareRect.Left;
-            int height = shareRect.Bottom - shareRect.Top;
-            IntPtr monitor = MonitorFromWindow(shareHostHwnd, MonitorDefaultToNearest);
-            var monitorInfo = new NativeMonitorInfo { Size = Marshal.SizeOf<NativeMonitorInfo>() };
-            if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref monitorInfo)) continue;
-            int hostCenterX = (monitorInfo.Work.Left + monitorInfo.Work.Right) / 2;
-            int hostCenterY = (monitorInfo.Work.Top + monitorInfo.Work.Bottom) / 2;
-            SetWindowPos(shareSheet, IntPtr.Zero,
-                hostCenterX - (width / 2),
-                hostCenterY - (height / 2),
-                0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
-            App.Log($"Centered native Windows Share UI on pass {attempt + 1}.");
-        }
-
-        App.Log("Finished native Windows Share UI centering passes.");
-    }
-
-    private static bool IsImageExtension(string? ext)
-    {
-        if (string.IsNullOrEmpty(ext)) return false;
-        ext = ext.ToLowerInvariant();
-        return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".webp" || ext == ".gif";
-    }
-
-    private void ResetDragDropState()
-    {
-        _isDropFeedbackActive = false;
-        _isDragActive = false;
-        DragDropFeedbackOverlay.Visibility = Visibility.Collapsed;
-        DragCopyIndicator.Visibility = Visibility.Collapsed;
-        DragShelfIndicator.Visibility = Visibility.Collapsed;
-        DragShareIndicator.Visibility = Visibility.Collapsed;
-        DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
-        DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
-
-        CompactView.Visibility = Visibility.Visible;
-        UpdateCompactViewVisibility();
-        AnimateIsland(CurrentCompactWidth, CurrentCompactHeight);
-    }
-
-    private void BeginDropFeedback()
-    {
-        _isDropFeedbackActive = true;
-        _isDragActive = false;
-        _dragDropFeedbackTimer.Stop();
-        _isExpanded = false;
-        CompactView.BeginAnimation(OpacityProperty, null);
-        ExpandedContainer.BeginAnimation(OpacityProperty, null);
-        CompactView.Opacity = 0.0;
-        ExpandedContainer.Opacity = 0.0;
-        CompactView.Visibility = Visibility.Collapsed;
-        ExpandedContainer.Visibility = Visibility.Collapsed;
-        DragDropFeedbackOverlay.Visibility = Visibility.Visible;
-        DragDropFeedbackOverlay.Opacity = 1.0;
-        _notchSize.MoveTo(DragHoverWidth, DragHoverHeight);
-        DragCopyIndicator.Visibility = Visibility.Collapsed;
-        DragShelfIndicator.Visibility = Visibility.Collapsed;
-        DragShareIndicator.Visibility = Visibility.Collapsed;
-        DragCopiedSuccessIndicator.Visibility = Visibility.Collapsed;
-        DragShareSuccessIndicator.Visibility = Visibility.Collapsed;
-    }
-
-    private void CompleteDropFeedback()
-    {
-        _isDropFeedbackActive = true;
-        _isDragActive = false;
-        _isExpanded = false;
-        CompactView.BeginAnimation(OpacityProperty, null);
-        ExpandedContainer.BeginAnimation(OpacityProperty, null);
-        CompactView.Opacity = 0.0;
-        ExpandedContainer.Opacity = 0.0;
-        CompactView.Visibility = Visibility.Collapsed;
-        ExpandedContainer.Visibility = Visibility.Collapsed;
-        DragDropFeedbackOverlay.Visibility = Visibility.Visible;
-        DragDropFeedbackOverlay.Opacity = 1.0;
-        _dragDropFeedbackTimer.Stop();
-        _dragDropFeedbackTimer.Start();
-    }
-
-    #endregion
 }

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace WindowsLive.Services;
@@ -48,7 +50,98 @@ internal static class MicrophoneProbe
         int GetState(out int state);
     }
 
+    [ComImport, Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IAudioSessionControl2
+    {
+        int GetState(out int state);
+        // Slots for the remaining IAudioSessionControl methods, kept so the process id slot is at the right offset.
+        int Reserved1();
+        int Reserved2();
+        int Reserved3();
+        int Reserved4();
+        int Reserved5();
+        int Reserved6();
+        int Reserved7();
+        int Reserved8();
+        int GetSessionIdentifier(out IntPtr id);
+        int GetSessionInstanceIdentifier(out IntPtr id);
+        int GetProcessId(out uint processId);
+        int IsSystemSoundsSession();
+        int SetDuckingPreference(bool optOut);
+    }
+
+    /// <summary>Call apps and the name shown for them. Process names are matched without the .exe.</summary>
+    private static readonly Dictionary<string, string> CallApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ms-teams"] = "Teams",
+        ["Teams"] = "Teams",
+        ["lync"] = "Teams",
+        ["Zoom"] = "Zoom",
+        ["Discord"] = "Discord",
+        ["CiscoCollabHost"] = "Webex",
+        ["PhoneExperienceHost"] = "Phone Link",
+        ["Slack"] = "Slack",
+        ["WhatsApp.Root"] = "WhatsApp",
+        ["WhatsApp"] = "WhatsApp",
+        ["Telegram"] = "Telegram",
+        ["Signal"] = "Signal",
+        ["Messenger"] = "Messenger",
+        ["Skype"] = "Skype",
+    };
+
     private static readonly Guid MMDeviceEnumeratorClsid = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
+
+    /// <summary>
+    /// The call app that is holding the default microphone right now (Teams, Zoom, Discord, Webex, Phone Link,
+    /// Slack or Skype), or null when none is. A call holds the microphone for as long as it is connected.
+    /// </summary>
+    public static string? CallAppCapturing()
+    {
+        IMMDeviceEnumerator? enumerator = null;
+        IMMDevice? device = null;
+        IAudioSessionEnumerator? sessions = null;
+        try
+        {
+            enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(MMDeviceEnumeratorClsid)!)!;
+            if (enumerator.GetDefaultAudioEndpoint(ECapture, ERole_Console, out device) != 0 || device == null) return null;
+
+            var iid = typeof(IAudioSessionManager2).GUID;
+            device.Activate(ref iid, ClsctxAll, IntPtr.Zero, out object manager);
+            var sessionManager = (IAudioSessionManager2)manager;
+            sessionManager.GetSessionEnumerator(out sessions);
+
+            sessions.GetCount(out int count);
+            for (int i = 0; i < count; i++)
+            {
+                IAudioSessionControl? session = null;
+                try
+                {
+                    sessions.GetSession(i, out session);
+                    if (session == null || session.GetState(out int state) != 0 || state != AudioSessionStateActive) continue;
+
+                    var control2 = (IAudioSessionControl2)session;
+                    if (control2.GetProcessId(out uint pid) != 0 || pid == 0) continue;
+                    string name = Process.GetProcessById((int)pid).ProcessName;
+                    if (CallApps.TryGetValue(name, out string? app)) return app;
+                }
+                catch (ArgumentException)
+                {
+                    // The process ended between the lookup and the name read.
+                }
+                finally
+                {
+                    if (session != null) Marshal.ReleaseComObject(session);
+                }
+            }
+            return null;
+        }
+        finally
+        {
+            if (sessions != null) Marshal.ReleaseComObject(sessions);
+            if (device != null) Marshal.ReleaseComObject(device);
+            if (enumerator != null) Marshal.ReleaseComObject(enumerator);
+        }
+    }
 
     /// <summary>True when at least one app is recording from the default microphone. False if Windows cannot say.</summary>
     public static bool CaptureActive()

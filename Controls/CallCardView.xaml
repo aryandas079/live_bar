@@ -50,18 +50,28 @@
         <Geometry x:Key="CallPhone">M 6.62,10.79 C 8.06,13.62 10.38,15.94 13.21,17.38 L 15.41,15.18 C 15.69,14.9 16.08,14.82 16.43,14.93 C 17.55,15.3 18.75,15.5 20,15.5 C 20.55,15.5 21,15.95 21,16.5 L 21,20 C 21,20.55 20.55,21 20,21 C 10.61,21 3,13.39 3,4 C 3,3.45 3.45,3 4,3 L 7.5,3 C 8.05,3 8.5,3.45 8.5,4 C 8.5,5.25 8.7,6.45 9.07,7.57 C 9.18,7.92 9.1,8.31 8.82,8.59 L 6.62,10.79 Z</Geometry>
     </UserControl.Resources>
 
-    <Grid Margin="6,0" MinWidth="250">
+    <Grid Margin="16,0" MinWidth="310">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
 
-        <!-- Caller avatar: a slow, soft ring pulses while the phone rings -->
-        <Grid Width="44" Height="44" VerticalAlignment="Center" Margin="0,0,10,0">
+        <!-- Caller avatar -->
+        <Grid Width="44" Height="44" VerticalAlignment="Center" Margin="0,0,16,0">
             <Ellipse Fill="#2C2C2E" Stroke="#3A3A3C" StrokeThickness="1" />
             <TextBlock x:Name="Initials" Text="?" FontSize="15" FontWeight="SemiBold" Foreground="#F2F2F7"
                        HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <!-- The calling app's icon, so you can see where the call comes from -->
+            <Border Width="18" Height="18" CornerRadius="9" Background="#1C1C1E" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                    Margin="0,0,-3,-3" ClipToBounds="True" x:Name="AppBadgeHost">
+                <Grid>
+                    <Image x:Name="AppBadge" Stretch="UniformToFill" />
+                    <!-- When the app has no icon, its first letter stands in -->
+                    <TextBlock x:Name="AppBadgeLetter" FontSize="9" FontWeight="SemiBold" Foreground="#F2F2F7"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
         </Grid>
 
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -72,7 +82,7 @@
                        Foreground="{StaticResource Green}" Margin="0,1,0,0" />
         </StackPanel>
 
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0">
             <Button x:Name="DeclineButton" Style="{StaticResource CallIconButton}" Background="{StaticResource Red}"
                     ToolTip="Hang up" Click="Decline_Click">
                 <Path Data="{StaticResource CallPhone}" Fill="White" Width="18" Height="18" Stretch="Uniform"
@@ -83,7 +93,7 @@
                 </Path>
             </Button>
             <Button x:Name="AcceptButton" Style="{StaticResource CallIconButton}" Background="{StaticResource Green}"
-                    Margin="8,0,0,0" ToolTip="Accept call" Click="Accept_Click">
+                    Margin="14,0,0,0" ToolTip="Accept call" Click="Accept_Click">
                 <Path x:Name="AcceptGlyph" Data="{StaticResource CallPhone}" Fill="White" Width="18" Height="18" Stretch="Uniform"
                       RenderTransformOrigin="0.5,0.5">
                     <Path.RenderTransform>
