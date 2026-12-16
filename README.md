@@ -13,12 +13,8 @@ A modern, open-source, Dynamic Island-inspired desktop companion for Windows.
 Music, calls, notifications, timers and system activity — all within reach.
 
 <p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest">
-    <img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat&color=2ea44f" alt="Release">
-  </a>
-  <a href="LICENSE">
-    <img src="https://img.shields.io/badge/license-Apache%202.0-0078D4?style=flat" alt="License">
-  </a>
+  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat&color=2ea44f" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-0078D4?style=flat" alt="License"></a>
   <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat" alt="Windows 11">
   <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat" alt="C# 14">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat" alt=".NET 10">
@@ -26,24 +22,14 @@ Music, calls, notifications, timers and system activity — all within reach.
 </p>
 
 <p>
-  <a href="https://github.com/aryandas079/live_bar/releases">
-    <img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat&color=0078D4" alt="Downloads">
-  </a>
-  <a href="https://github.com/aryandas079/live_bar/stargazers">
-    <img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat&logo=github&color=EAC54F" alt="Stars">
-  </a>
-  <a href="https://github.com/aryandas079/live_bar/issues">
-    <img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat&color=2ea44f" alt="Issues">
-  </a>
-  <a href="https://github.com/aryandas079/live_bar/commits/main">
-    <img src="https://img.shields.io/github/last-commit/aryandas079/live_bar?style=flat&color=2ea44f" alt="Last Commit">
-  </a>
+  <a href="https://github.com/aryandas079/live_bar/releases"><img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat&color=0078D4" alt="Downloads"></a>
+  <a href="https://github.com/aryandas079/live_bar/stargazers"><img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat&logo=github&color=EAC54F" alt="Stars"></a>
+  <a href="https://github.com/aryandas079/live_bar/issues"><img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat&color=2ea44f" alt="Issues"></a>
+  <a href="https://github.com/aryandas079/live_bar/commits/main"><img src="https://img.shields.io/github/last-commit/aryandas079/live_bar?style=flat&color=2ea44f" alt="Last Commit"></a>
 </p>
 
 <p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest">
-    <img src="https://img.shields.io/badge/Download%20LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar">
-  </a>
+  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/badge/Download%20LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar"></a>
 </p>
 
 <p>
