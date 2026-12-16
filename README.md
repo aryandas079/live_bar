@@ -1,98 +1,144 @@
-<div align="center"> 
-  
+<div align="center">
+
 # LiveBar – Dynamic Desktop
 
 **Your desktop. More alive.**
 
-A dynamic, customizable desktop companion for Windows 11. 
-Music, calls, timers and system activity, close at hand.
+A Dynamic Island-inspired desktop companion for Windows 11.<br>
+Music, calls, notifications, timers and system activity — all within reach.
 
 <p>
-  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square" alt="Windows 11">
+  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat-square&amp;logo=windows" alt="Windows 11">
   <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat-square" alt="C# 14">
   <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&amp;logo=dotnet&amp;logoColor=white" alt=".NET 10">
   <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-0078D4?style=flat-square" alt="WPF and WinUI 3">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache License 2.0"></a> 
-  [![Release](https://img.shields.io/github/v/release/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/releases/latest)
-  [![Downloads](https://img.shields.io/github/downloads/aryandas079/live_bar/total)](https://github.com/aryandas079/live_bar/releases)
-  [![Stars](https://img.shields.io/github/stars/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/stargazers)
-  [![Issues](https://img.shields.io/github/issues/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/issues)
-  [![Last Commit](https://img.shields.io/github/last-commit/aryandas079/live_bar)](https://github.com/aryandas079/live_bar/commits/main)
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-52805F?style=flat-square" alt="Apache 2.0"></a>
 </p>
-
-<p align="center">
-  <a href="https://github.com/aryandas079/live_bar/releases/latest">
-    <img src="https://img.shields.io/badge/Download-LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar">
-  </a>
-</p> 
 
 <p>
-  <a href="#the-notch"><b>Explore</b></a> &nbsp; · &nbsp;
-  <a href="#get-started"><b>Get started</b></a> &nbsp; · &nbsp;
-  <a href="#make-it-yours"><b>Customize</b></a> &nbsp; · &nbsp;
-  <a href="#development"><b>Development</b></a> &nbsp; · &nbsp;
-  <a href="CONTRIBUTING.md"><b>Contribute</b></a>
+  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat-square" alt="Latest release"></a>
+  <a href="https://github.com/aryandas079/live_bar/releases"><img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat-square" alt="Total downloads"></a>
+  <a href="https://github.com/aryandas079/live_bar/stargazers"><img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat-square" alt="GitHub stars"></a>
+  <a href="https://github.com/aryandas079/live_bar/issues"><img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat-square" alt="Open issues"></a>
+  <a href="https://github.com/aryandas079/live_bar/commits/main"><img src="https://img.shields.io/github/last-commit/aryandas079/live_bar?style=flat-square" alt="Last commit"></a>
 </p>
 
-<img src="docs/assets/showcase-activities.png" width="960" alt="Windows Live presentation overview showing music with lyrics, clock and weather, timer controls, an incoming call and an alarm">
+<p>
+  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/badge/Download-LiveBar-0078D4?style=for-the-badge&amp;logo=windows&amp;logoColor=white" alt="Download LiveBar"></a>
+</p>
+
+<p>
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#get-started"><b>Installation</b></a> ·
+  <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#customization"><b>Customization</b></a> ·
+  <a href="#development"><b>Development</b></a> ·
+  <a href="#community"><b>Community</b></a>
+</p>
+
+<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar showcase featuring music, synced lyrics, clock, weather, timer, calls and alarms">
 
 </div>
 
-## The notch
+---
 
-Windows Live puts a small, animated notch at the top of your desktop. Hover to open the current activity, control playback, check a timer or respond to a call. Drop files onto the notch to keep them on the shelf or open the Windows share sheet.
+## Overview
 
-| Stay in the moment | Keep an eye on your desktop |
+LiveBar brings important desktop activities together in a compact, animated notch at the top of your screen. Instead of switching between applications to check playback, monitor system activity or manage a timer, you can access these controls directly from the notch.
+
+Hover over the notch to reveal activity cards, control music or interact with an incoming call. Drop files onto the shelf to keep them within reach, drag them back out or share them using the Windows share sheet.
+
+LiveBar combines a WPF overlay with a WinUI 3 Customizer, offering configurable appearance and individual activity modules.
+
+## Features
+
+| Media and productivity | System and connectivity |
 | :--- | :--- |
-| **Music & lyrics** — artwork, playback controls and lyrics that follow the track. | **System monitor** — CPU, GPU and memory usage. |
-| **Calls & alarms** — incoming calls, in-call status, snooze and stop controls. | **Network & transfers** — ping, download, upload and Explorer copy progress. |
-| **Clock & focus** — weather, timers, Pomodoro sessions and a stopwatch. | **Connections & privacy** — Bluetooth, Wi-Fi, hotspot and recording indicators. |
-| **Clipboard & shelf** — recent copied text, image previews and files to share. | **Daily activity** — calendar reminders, notifications, charging and power status. |
+| Music playback, artwork and synchronized lyrics | CPU, GPU and RAM monitoring |
+| Incoming calls and Windows Clock alarms | Network speed, ping and Explorer file-transfer progress |
+| Clock, weather, timers, Pomodoro and stopwatch | Bluetooth, Wi-Fi and hotspot indicators |
+| Clipboard history and drag-and-drop file shelf | Charging, volume, brightness and power status |
+| Calendar reminders and recent notifications | Camera, microphone and recording indicators |
 
-### Music, calls and focus
+### Music and synchronized lyrics
 
-**Music that follows you.** The music card brings together track artwork, playback controls and synced lyrics. Matching uses the artist, title and track length to reduce incorrect results. Browser music from Spotify, YouTube Music, Apple Music, SoundCloud, Deezer and Tidal appears when the session or window identifies it as music. Videos, Shorts and Reels stay out of the music card.
+View track artwork, playback controls, track progress and lyrics in a single card. Lyrics matching uses the artist, track title and duration to help reduce incorrect matches.
 
-**Calls within reach.** Incoming calls show the caller, source app, Accept and hang-up controls. Active calls show an in-call indicator and moving bars, with a hang-up button that clears when the call ends.
+Browser-based music from Spotify, YouTube Music, Apple Music, SoundCloud, Deezer and Tidal can appear when the media session or window identifies the content as music. Videos, Shorts and Reels are excluded from the music card by its detection logic.
 
-**Time to focus.** The clock card includes the time, date and weather, a clipboard and shelf shortcut, and timer controls. Start a Pomodoro session with 25 minutes of focus and a 5-minute break, or use the stopwatch. A recording indicator shows when microphone or screen recording activity is detected.
+### Calls and alarms
 
-**Alarms you can act on.** When a Windows Clock alarm rings, an amber card offers Snooze and Stop. These actions use the Clock app's own controls.
+Incoming calls can display the caller, source application and available call controls. Active calls show an in-call indicator, animated bars and a hang-up control where supported.
+
+When a Windows Clock alarm rings, LiveBar displays an amber activity card with Snooze and Stop actions using the Clock application's controls.
 
 <details>
 <summary><b>Supported call sources</b></summary>
 
-Calls can be read from the call windows of WhatsApp, Phone Link, Teams, Zoom, Telegram, Signal, Skype, Webex and Discord. Messenger, Instagram and other social calls relayed through Phone Link can be read from notifications.
+Call detection can read supported windows from WhatsApp, Phone Link, Teams, Zoom, Telegram, Signal, Skype, Webex and Discord. Messenger, Instagram and other social calls relayed through Phone Link may be detected through notifications.
 
-Detection and available actions depend on what the source app exposes to Windows.
+Detection and available actions depend on the application, its version and the information it exposes to Windows.
 
 </details>
 
-### System activity in view
+### Clock, weather and focus
+
+Access the time, date, weather, clipboard and shelf shortcuts from the clock card. Set timers, start a Pomodoro session with 25 minutes of focus followed by a 5-minute break, or use the stopwatch.
+
+### System monitoring and live activity
 
 <p align="center">
-  <img src="docs/assets/showcase-status.png" width="640" alt="Presentation overview of Windows Live system monitor, network activity and file-transfer progress cards">
+  <img src="docs/assets/showcase-status.png" width="640" alt="LiveBar system monitor, network activity and file-transfer progress showcase">
 </p>
 
-| Activity | What appears |
+| Activity | Details |
 | :--- | :--- |
-| **System monitor** | CPU, GPU and RAM usage, available from the notch's dropdown. |
+| **System monitor** | CPU, GPU and RAM usage through the notch's dropdown. |
 | **Network** | Ping, download and upload speed on a dedicated page. |
-| **File transfers** | Progress, files remaining, transfer speed and estimated time left, read from the Windows Explorer copy dialog. |
-| **Bluetooth** | A brief connection card with the device name, type and battery level when Windows reports it. |
-| **Wi-Fi & hotspot** | An animated Wi-Fi glyph and a hotspot indicator. |
-| **Battery & system** | Charging, volume, brightness, power mode, Focus Assist and Night Light activity. |
-| **Privacy & lock state** | Camera, microphone and recording activity, plus lock and unlock animations. |
-| **Calendar & notifications** | Upcoming calendar reminders and recent Windows notifications. |
+| **File transfers** | Progress, remaining files, speed and estimated time from Windows Explorer copy dialogs. |
+| **Bluetooth** | Device name, type and battery level when reported by Windows. |
+| **Wi-Fi and hotspot** | Animated Wi-Fi glyph and hotspot indicator. |
+| **Battery and system** | Charging, volume, brightness, power mode, Focus Assist and Night Light activity. |
+| **Privacy and lock state** | Camera, microphone and recording activity, plus lock and unlock animations. |
+| **Calendar and notifications** | Upcoming calendar reminders and recent Windows notifications. |
 
-### A place for the things you copy
+### Clipboard and file shelf
 
-The clipboard keeps recent copied text, with **Copy** and **Remove** actions for each item. The shelf holds files dropped onto the notch or its card, with image previews and file icons. Drag a file back out, choose **Share** to open the Windows share sheet, or right-click to remove it from the shelf.
+Keep recent copied text available with individual Copy and Remove actions. Drop files onto the notch or its shelf card to view file icons and image previews. Drag files back out, select Share to open the Windows share sheet, or right-click an item to remove it from the shelf.
+
+## Get started
+
+### System requirements
+
+| Component | Requirement |
+| :--- | :--- |
+| Operating system | Windows 11; the source project targets build 22621 (22H2) or later. |
+| Release architecture | x64 for the currently published MSIX package. |
+| Build from source | .NET 10 SDK with Windows Desktop components. |
+| Framework-dependent builds | .NET 10 Windows Desktop Runtime. |
+
+### Download and install
+
+1. Open the [latest GitHub release](https://github.com/aryandas079/live_bar/releases/latest).
+2. Download the x64 `.msix` package from the Assets section.
+3. Open the MSIX package using Windows App Installer and follow the installation prompts.
+4. Open LiveBar from the Start menu after installation.
+
+> [!IMPORTANT]
+> If Windows reports an untrusted signing certificate, review the release documentation and verify the publisher and certificate before trusting it. Only use packages and certificates obtained from the official repository. Do not bypass Windows security protections.
+
+The [Releases page](https://github.com/aryandas079/live_bar/releases) contains published versions, release notes and available installation assets.
+
+### Uninstall
+
+For the MSIX installation, use **Settings > Apps > Installed apps** and uninstall LiveBar. For the manual source installation described below, use the included `uninstall.bat` script.
+
+## Screenshots
+
+The showcase images combine individual activity cards for presentation. Expand the gallery to see the original application screenshots.
 
 <details>
-<summary><b>Browse the original app screenshots</b></summary>
-
-The overview panels above arrange the app's cards for presentation. Open an original screenshot below to inspect the captured interface.
+<summary><b>View all screenshots</b></summary>
 
 <table>
   <tr>
@@ -139,66 +185,69 @@ The overview panels above arrange the app's cards for presentation. Open an orig
 
 </details>
 
-## Get started
+## Customization
 
-### Download and install
+The companion **Customizer**, built with WinUI 3, allows you to personalize LiveBar without changing its source code.
 
-1. Visit the [latest release](https://github.com/aryandas079/live_bar/releases/latest).
-2. Download the x64 MSIX package.
-3. Open the package and follow the installation instructions.
-4. Launch LiveBar from the Start menu.
+- Change notch colors and appearance.
+- Enable or disable individual activity modules.
+- Configure the weather location and temperature units.
 
-For sideloaded packages, certificate trust may be required.
-Only trust certificates obtained from the official repository
-after verifying their authenticity. 
+The Customizer and overlay share `%USERPROFILE%\.windowslive\settings.json`. Settings changes apply to the running notch, and weather location or unit changes made within the notch are reflected in the Customizer.
 
-### Requirements
+## Permissions and privacy
 
-| | Requirement |
+Some LiveBar features depend on Windows permissions, system interfaces and information exposed by third-party applications. Notification access, call controls, artwork and activity detection may vary depending on the permissions granted and the source application.
+
+The diagnostic log, `app_debug.log`, is written beside the running executable in the source/manual deployment. It may contain application names, notification titles and activity changes. Review and redact sensitive information before sharing logs or screenshots.
+
+Wi-Fi status reflects the computer's own network adapters. LiveBar does not scan the local network or enumerate devices connected to your router.
+
+## Known limitations and troubleshooting
+
+| Situation | What to check |
 | :--- | :--- |
-| **Operating system** | Windows 11. The project targets `net10.0-windows10.0.22621.0`. |
-| **Build from source** | .NET 10 SDK with Windows Desktop components. |
-| **Run a published build** | .NET 10 Windows Desktop Runtime for a framework-dependent publish. |
+| MSIX installation fails | Check the Windows version, x64 architecture, publisher trust and App Installer error message. |
+| Music or lyrics do not appear | Check that the source application exposes a recognized music session and correct track metadata. |
+| Call controls do not appear | Check the source application's supported windows, notification access and available controls. |
+| Bluetooth battery level is missing | The device and Windows must expose battery information. |
+| Brightness controls do not respond | Brightness support depends on the display and its driver. |
+| Weather is unavailable | Check connectivity and configured weather location. |
+| File-transfer progress is missing | Check that Windows Explorer is displaying a supported copy dialog. |
 
-### Run from source
+For unresolved problems, open a [GitHub issue](https://github.com/aryandas079/live_bar/issues) with the LiveBar version, Windows build, steps to reproduce and relevant diagnostic information with personal data removed.
 
-From the repository folder, restore and launch the notch.
+## Development
+
+### Build and run from source
+
+Install the .NET 10 SDK with Windows Desktop components, then run the following commands in PowerShell:
 
 ```powershell
+git clone https://github.com/aryandas079/live_bar.git
+cd live_bar
 dotnet restore .\WindowsLive.csproj
 dotnet run --project .\WindowsLive.csproj
 ```
 
-### Manual installation from source 
+These commands build and launch the WPF notch. The companion WinUI 3 Customizer is maintained in the `WindowsLive.WinUI3/` directory.
 
-Create the Release files, then run the installer.
+### Manual installation from source
 
 ```powershell
 dotnet publish .\WindowsLive.csproj -c Release -o .\publish --no-self-contained
 .\install.bat
 ```
 
-The installer copies `publish\` to `%LOCALAPPDATA%\WindowsLive`, configures launch at sign-in and starts the app. You can also launch `publish\WindowsLive.exe` directly.
+The installer copies the published files to `%LOCALAPPDATA%\WindowsLive`, configures launch at sign-in and starts the overlay. Alternatively, launch `publish\WindowsLive.exe` directly.
 
-To remove the installed app and its startup entries, run `uninstall.bat`.
+To remove the manually installed application and its startup entries, run:
 
-## Make it yours
+```powershell
+.\uninstall.bat
+```
 
-The companion **Customizer**, built with WinUI 3, lets you change colours and notch style, enable individual modules, and set your weather location and temperature units.
-
-The Customizer and notch share `%USERPROFILE%\.windowslive\settings.json`. Changes apply to the running notch straight away. Weather location and unit changes made inside the notch also return to the Customizer.
-
-## Permissions & privacy
-
-Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details and privacy signals depend on the source app and the permissions you grant.
-
-The diagnostic log, `app_debug.log`, is written beside the running executable. It can include application names, notification titles and activity changes. Review it before sharing.
-
-Wi-Fi status reflects this computer's network adapters. Windows Live does not scan the local network or list devices connected to your router.
-
-## Development
-
-### Technology
+### Technology stack
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
@@ -213,7 +262,7 @@ Wi-Fi status reflects this computer's network adapters. Windows Live does not sc
 | **Brightness** | System.Management 9.0.2 · WMI | Brightness on supported displays and drivers. |
 | **Startup** | Current-user registry | Launch at sign-in. |
 
-### Repository layout
+### Repository structure
 
 ```text
 WindowsLive.csproj        WPF notch project
@@ -230,12 +279,12 @@ install.bat              Install the published notch and enable startup
 uninstall.bat            Remove the installed notch and startup entries
 ```
 
-### Checks
+### Testing and validation
 
 <details>
-<summary><b>Settings and interface checks</b></summary>
+<summary><b>Available settings and interface checks</b></summary>
 
-Run these commands from the repository folder.
+Run the following commands from the repository root using PowerShell:
 
 | Command | Coverage |
 | :--- | :--- |
@@ -245,34 +294,44 @@ Run these commands from the repository folder.
 | `powershell -File .\Scripts\Test-OverlayControls.ps1` | Isolated checks of start, stop and restart behaviour, preserving the installed overlay. |
 | `powershell -File .\Scripts\Test-CustomizerMinimumSize.ps1` | Minimum window size, tiny resize requests, minimize and restore against the open Customizer. |
 
-Hardware detection, weather connectivity, calls and alarms also need live checks with the relevant apps and devices.
+Hardware detection, weather connectivity, calls and alarms also require live validation using the relevant devices and applications.
 
 </details>
 
+## Releases and version history
+
+Published builds, version history and release notes are available on the [GitHub Releases page](https://github.com/aryandas079/live_bar/releases). The initial public GitHub release is [v1.0.0](https://github.com/aryandas079/live_bar/releases/tag/v1.0.0).
+
 ## Community
 
-Help improve LiveBar by contributing, reporting bugs,
-suggesting features or sharing the project.
+Bug reports, feature suggestions, documentation improvements and pull requests are welcome.
 
 | Resource | Link |
-|---|---|
+| :--- | :--- |
 | Report a bug | [GitHub Issues](https://github.com/aryandas079/live_bar/issues) |
-| Request a feature | [Feature Requests](https://github.com/aryandas079/live_bar/issues/new) |
+| Request a feature | [Open an issue](https://github.com/aryandas079/live_bar/issues/new) |
 | Contribute | [Contribution Guide](CONTRIBUTING.md) |
-| Security | [Security Policy](SECURITY.md) |
+| Report a vulnerability | [Security Policy](SECURITY.md) |
 | Community guidelines | [Code of Conduct](CODE_OF_CONDUCT.md) |
 
-If you find LiveBar useful, consider starring the repository. 
+When submitting an issue, include relevant version information, reproduction steps and screenshots or sanitized logs where appropriate. Please avoid posting sensitive notification or clipboard contents.
 
-## Disclaimer
+If you find LiveBar useful, consider starring the repository to support its development.
 
-LiveBar is an independently developed, open-source
-application. It is not affiliated with, endorsed by,
-or sponsored by Microsoft or Apple.
+## License and disclaimer
 
-All third-party trademarks belong to their respective owners. 
+LiveBar is distributed under the [Apache License 2.0](LICENSE). See the license file for the applicable terms.
 
-<p align="center">
-  <b>Windows Live</b><br>
-  Distributed under the <a href="LICENSE">Apache License 2.0</a>.
-</p> 
+LiveBar is an independently developed, open-source application. It is not affiliated with, endorsed by or sponsored by Microsoft, Apple or the third-party applications mentioned in this README. All third-party trademarks belong to their respective owners.
+
+---
+
+<div align="center">
+
+**LiveBar – Dynamic Desktop**
+
+Developed by [Aryan Das](https://github.com/aryandas079)
+
+[Download](https://github.com/aryandas079/live_bar/releases/latest) · [Report an issue](https://github.com/aryandas079/live_bar/issues) · [Star the project](https://github.com/aryandas079/live_bar/stargazers)
+
+</div>
