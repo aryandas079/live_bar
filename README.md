@@ -7,13 +7,13 @@
 **Your desktop. More alive.**
 
 An open-source dynamic desktop companion for Windows 11.
-Music, notifications, timers and system activity — all within reach.
+Music, notifications, timers and system activity — all within reach. 
 
-<p>
-  <a href="https://apps.microsoft.com/detail/9nbmlnrsql3b"><img src="https://get.microsoft.com/images/en-us%20dark.svg" height="48" alt="Microsoft Store"></a>
+<p align="center">
+  <a href="https://apps.microsoft.com/detail/9nbmlnrsql3b"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="180" align="middle" alt="Microsoft Store"></a>
   &nbsp;
-  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/badge/GitHub-Download-24292e?style=for-the-badge&logo=github&logoColor=white" height="48" alt="Download from GitHub"></a>
-</p>
+  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="docs/assets/github-download.svg" width="180" align="middle" alt="GitHub"></a>
+</p> 
 
 [![Release](https://img.shields.io/github/v/release/aryandas079/live_bar?color=2ea44f)](https://github.com/aryandas079/live_bar/releases/latest)
 [![License](https://img.shields.io/badge/License-Apache%202.0-0078D4)](LICENSE)
