@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated:** December 16, 2026
+**Last updated:** December 17, 2026
 
 **LiveBar – Dynamic Desktop** respects your privacy. The application is built to run locally on your Windows PC without user accounts, advertising SDKs, analytics trackers, or telemetry servers.
 
@@ -14,9 +14,16 @@ To render live Dynamic Island activities and keep the companion app synchronized
 - **Window Bounds & Accessibility (UI Automation):** Inspects active window bounds locally to tuck the notch away during maximized/fullscreen apps, detect supported call/alarm windows, and render inline call or timer controls.
 - **Clipboard & Drop Shelf:** Temporarily holds text, images, or file paths only while staged in the Drop Shelf or triggered via Copy/Share actions on your device.
 - **System & Network Status:** Reads local battery, power mode, CPU/GPU/memory usage, Bluetooth battery level, and network adapter throughput. LiveBar – Dynamic Desktop does not scan your router or external network devices.
-- **Startup Registration (`unvirtualizedResources`):** Writes/removes a standard current-user Windows startup entry only when **Launch on Windows Startup** is enabled by you.
+- **Startup Registration:** On Microsoft Store / MSIX builds, LiveBar – Dynamic Desktop uses the standard `Windows.ApplicationModel.StartupTask` API (`windows.startupTask`) so Windows manages launch at sign-in (`Overlay\WindowsLive.exe`) cleanly and honors user choices made in **Windows Settings > Apps > Startup**, **Task Manager**, or the in-app toggle. On manual source/unpackaged deployments (`install.bat`), standard current-user startup entries are used when enabled.
 
-## 2. Optional Network Requests
+## 2. Declared Package Capabilities (Microsoft Store / MSIX)
+
+LiveBar – Dynamic Desktop declares only the minimum capabilities needed for its core features and does **not** use `unvirtualizedResources` or bypass MSIX container virtualization:
+
+- **`runFullTrust`:** Required for the WinUI 3 companion application and bundled WPF Dynamic Island desktop overlay (`Overlay\WindowsLive.exe`) to display a non-activating topmost HUD, detect maximized/fullscreen windows locally, and support Windows Shell drag-and-drop and UI Automation controls.
+- **`userNotificationListener`:** Required only to read active Windows toast notifications locally when the Notifications module is enabled so previews and actions appear on the Dynamic Island.
+
+## 3. Optional Network Requests
 
 LiveBar – Dynamic Desktop sends outbound network requests only for features that require external metadata or user-configured feeds:
 
@@ -26,17 +33,21 @@ LiveBar – Dynamic Desktop sends outbound network requests only for features th
 
 No personal accounts, device identifiers, or usage analytics are included in any request.
 
-## 3. Local Storage and Diagnostic Logs
+## 4. Local Storage and Diagnostic Logs
 
 - **Settings:** Stored locally at `%USERPROFILE%\.windowslive\settings.json`.
-- **Diagnostic Logs:** `customizer_debug.log` (under `%USERPROFILE%\.windowslive\`) and `app_debug.log` (beside the running executable) may record app names, notification titles, or activity state changes to help diagnose issues. Review and redact logs before sharing them publicly.
+- **Diagnostic Logs:** `customizer_debug.log` (under `%USERPROFILE%\.windowslive\`) and `app_debug.log` (under `%USERPROFILE%\.windowslive\` for packaged MSIX installations, or beside the executable for source/manual deployments) may record app names, notification titles, or activity state changes to help diagnose issues. LiveBar never writes into protected installation directories. Review and redact logs before sharing them publicly.
 
-## 4. Your Controls & Data Removal
+## 5. Your Controls & Data Removal
 
-- Disable individual modules (Notifications, Media, Lyrics, Weather, Calls, Alarms, Transfers, Privacy Indicators, etc.) at any time in **LiveBar – Dynamic Desktop**.
+- Disable individual modules (Notifications, Media, Lyrics, Weather, Calls, Alarms, Transfers, Privacy Indicators, etc.) or **Launch on Windows Startup** at any time in **LiveBar – Dynamic Desktop**.
+- Manage or override startup anytime in **Windows Settings > Apps > Startup** or **Task Manager > Startup apps**.
 - Revoke Notification access anytime in **Windows Settings -> Privacy & security -> Notifications**.
 - Delete all stored settings and logs by removing `%USERPROFILE%\.windowslive\` and uninstalling the app (or running `uninstall.bat` for local builds).
 
-## 5. Contact
+## 6. Contact & Support
 
-For privacy or security questions, review [SECURITY.md](SECURITY.md) or contact **Aryan Das** via GitHub ([@aryandas079](https://github.com/aryandas079)).
+- **Website & Source Repository:** [github.com/aryandas079/live_bar](https://github.com/aryandas079/live_bar)
+- **Support & Issue Tracker:** [SUPPORT.md](SUPPORT.md) · [GitHub Issues](https://github.com/aryandas079/live_bar/issues)
+- **Security Reporting:** [SECURITY.md](SECURITY.md)
+- **Developer:** **Aryan Das** — GitHub ([@aryandas079](https://github.com/aryandas079)) · LinkedIn ([@iam-aryandas](https://www.linkedin.com/in/iam-aryandas/))

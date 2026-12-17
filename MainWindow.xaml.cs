@@ -1103,7 +1103,7 @@ public partial class MainWindow : Window
                  { MediaWifiStatusGlyph, ClockWifiStatusGlyph })
             glyph.Visibility = IsWifiActivityActive ? Visibility.Visible : Visibility.Collapsed;
 
-        if (_lastAppliedStartup != settings.LaunchOnStartup)
+        if (!PackageIdentityHelper.IsPackaged && _lastAppliedStartup != settings.LaunchOnStartup)
         {
             bool applied = settings.LaunchOnStartup
                 ? AutoStartService.EnsureAutoStartRegistered()
@@ -2456,6 +2456,7 @@ public partial class MainWindow : Window
     private FileSystemWatcher? _testTriggerWatcher;
     private void SetupBluetoothTestTriggerWatcher()
     {
+        if (PackageIdentityHelper.IsPackaged) return;
         try
         {
             string dir = AppDomain.CurrentDomain.BaseDirectory;
@@ -3200,7 +3201,26 @@ public partial class MainWindow : Window
     {
         try
         {
-            string wavPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "unlock_click.wav");
+            string bundledWavPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "unlock_click.wav");
+            if (System.IO.File.Exists(bundledWavPath))
+            {
+                return bundledWavPath;
+            }
+
+            string wavPath;
+            if (PackageIdentityHelper.IsPackaged)
+            {
+                string writableDir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "WindowsLive");
+                System.IO.Directory.CreateDirectory(writableDir);
+                wavPath = System.IO.Path.Combine(writableDir, "unlock_click.wav");
+            }
+            else
+            {
+                wavPath = bundledWavPath;
+            }
+
             if (!System.IO.File.Exists(wavPath))
             {
                 int sampleRate = 44100;

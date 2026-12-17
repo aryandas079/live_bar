@@ -1,4 +1,4 @@
-LiveBar – Dynamic Desktop — Microsoft Store Release Package (v1.0.2.0, x64)
+LiveBar – Dynamic Desktop — Microsoft Store Release Package (v1.0.3.0, x64)
 ===========================================================================
 
 1. PRODUCT IDENTITY (Microsoft Partner Center)
@@ -10,7 +10,7 @@ LiveBar – Dynamic Desktop — Microsoft Store Release Package (v1.0.2.0, x64)
 - Package Family Name (PFN)       : aryandas.LiveBarDynamicDesktop_6wybw5jkf3xwg
 - Package SID                     : S-1-15-2-2940292682-2820221963-540951663-2591048983-3241753316-2040356056-4067220154
 - Store ID                        : 9NBMLNRSQL3B
-- Version                         : 1.0.2.0
+- Version                         : 1.0.3.0
 - Architecture                    : x64
 - Minimum Windows Version         : Windows 10 version 2004 (Build 19041) / Windows 11
 
@@ -52,47 +52,51 @@ KEY FEATURES:
   Customize compact width, height, corner radius, drop shadow, accent colors, weather city & units (°C/°F), startup behavior, and individual module toggles with zero-lag live sync.
 
 
-[What's New in Version 1.0.2.0]
-- Bundled self-contained Dynamic Island overlay directly inside the MSIX package for plug-and-play installation.
-- Added Notch Theme selector on the LiveBar – Dynamic Desktop Home screen: Dark, Light, Tint with System Theme, and Translucent.
-- Upgraded Clipboard Drag & Drop Shelf with real item thumbnails, Copy All, Share, Clear, and drag-out support.
-- Improved 120 fps macOS-style spring morph animations and clean empty idle notch mode (expands Clock & Weather on click).
-- Improved Windows Clock timer synchronization, Pause/Cancel button responsiveness, Privacy Indicator dot rendering, and Personal Hotspot status pills.
-- Standardized transient status alerts (Wi-Fi, Hotspot, Unlock, DND, Night Light, Power Mode, Bluetooth, Charging, Notifications) to 5 seconds.
+[What's New in Version 1.0.3.0]
+- Replaced registry startup virtualization exclusions and `unvirtualizedResources` with Windows' native `StartupTask` (`windows.startupTask`) API for Microsoft Store compliance.
+- Sign-in startup now launches the Dynamic Island overlay directly without opening the settings window and stays synchronized with Windows Settings (`Apps > Startup`) and Task Manager.
+- Added MSIX-safe logging and sound cache handling so packaged installations never write into protected installation directories.
+- Previous 1.0.2.0 highlights: Bundled self-contained Dynamic Island overlay inside the MSIX package, 4 Notch Themes (Dark, Light, Tint with System Theme, Translucent), upgraded Clipboard Drag & Drop Shelf, 120 fps spring animations, Timer/Clock sync, Privacy Indicator lights, and Personal Hotspot alerts.
 
 
 3. RELEASE PACKAGE FILES
 ------------------------
-- LiveBarDynamicDesktop_1.0.2.0_x64.msix
+- LiveBarDynamicDesktop_1.0.3.0_x64.msix
     Signed MSIX package ready for Microsoft Store upload or local installation.
-- LiveBarDynamicDesktop_1.0.2.0_x64.cer
+- LiveBarDynamicDesktop_1.0.3.0_x64.cer
     Public X.509 certificate (Subject: CN=9FA4E46E-AD2E-4E91-9066-830E5AA934BC) matching the Publisher ID used to sign the .msix for local sideload testing.
-- LiveBarDynamicDesktop_1.0.2.0_x64_StoreBundle.zip
+- LiveBarDynamicDesktop_1.0.3.0_x64_StoreBundle.zip
     Complete archive containing the .msix, .cer, and this .readme file.
 - LiveBarDynamicDesktop.readme
     This release documentation, Store listing text, and installation guide.
 
 
-4. MICROSOFT STORE SUBMISSION INSTRUCTIONS
-------------------------------------------
+4. MICROSOFT STORE SUBMISSION & CERTIFICATION NOTES
+---------------------------------------------------
 1. Open Microsoft Partner Center -> Apps and games -> LiveBar – Dynamic Desktop (Store ID: 9NBMLNRSQL3B).
 2. Go to your Submission -> Packages and upload:
-   LiveBarDynamicDesktop_1.0.2.0_x64.msix
+   LiveBarDynamicDesktop_1.0.3.0_x64.msix
    (Microsoft Store automatically re-signs packages with its trusted Store certificate upon certification.)
 3. Copy the Store Listing text from Section 2 into Store listings -> English (or your target languages).
-4. Capability & Certification Notes for Reviewers:
-   - runFullTrust: Required for the bundled Dynamic Island desktop overlay (WindowsLive.exe) to render a topmost non-activating HUD notch, monitor fullscreen/maximized window bounds, and interact with Windows Shell drag-and-drop.
+4. Website, Support & Privacy URLs (Partner Center Store Listing):
+   - Website URL : https://github.com/aryandas079/live_bar
+   - Support URL : https://github.com/aryandas079/live_bar/blob/main/SUPPORT.md
+   - Issues URL  : https://github.com/aryandas079/live_bar/issues
+   - Privacy URL : https://github.com/aryandas079/live_bar/blob/main/PRIVACY.md
+   - Developer   : Aryan Das (GitHub: @aryandas079, LinkedIn: @iam-aryandas)
+5. Capability & Certification Notes for Reviewers (Copy into Partner Center "Notes for certification"):
+   - Resolution for Policy 10.6.3 (Capabilities): Version 1.0.3.0 completely removes `unvirtualizedResources`, `RegistryWriteVirtualization`, and `FileSystemWriteVirtualization` from `Package.appxmanifest`. Sign-in launch is now implemented using the standard `desktop:Extension Category="windows.startupTask"` (`TaskId="WindowsLiveStartupTask"`, `Executable="Overlay\WindowsLive.exe"`) and `Windows.ApplicationModel.StartupTask` API, which honors user choices in Windows Settings > Apps > Startup, Task Manager, and the in-app toggle.
+   - runFullTrust: Required for the WinUI 3 Desktop Bridge application and bundled Dynamic Island overlay (`Overlay\WindowsLive.exe`) to display a non-activating topmost HUD notch, monitor fullscreen/maximized window bounds locally, read system media/power/device indicators, and support Windows Shell drag-and-drop.
    - userNotificationListener: Required solely to display live toast notification previews inside the Dynamic Island when enabled by the user.
-   - unvirtualizedResources: Used only to register/unregister the user's "Launch on Windows Startup" preference in HKCU Run and Startup folder.
-   - Privacy: All processing runs locally on-device. No analytics, tracking, or user data are transmitted to external servers (optional weather lookup queries Open-Meteo solely for the selected city).
+   - Privacy: All processing runs locally on-device with zero analytics or tracking. Optional weather lookups query Open-Meteo (or ip-api.com when set to auto-detect location) and optional synced lyrics queries use LRCLIB (artist/title/duration only).
 
 
 5. LOCAL SIDELOAD TESTING INSTRUCTIONS (Using .msix & .cer)
 -----------------------------------------------------------
 To install and test the signed .msix locally before Store publication:
-1. Double-click LiveBarDynamicDesktop_1.0.2.0_x64.cer -> Install Certificate -> Local Machine (or Current User) -> "Place all certificates in the following store" -> "Trusted People" (or "Trusted Root Certification Authorities").
+1. Double-click LiveBarDynamicDesktop_1.0.3.0_x64.cer -> Install Certificate -> Local Machine (or Current User) -> "Place all certificates in the following store" -> "Trusted People" (or "Trusted Root Certification Authorities").
    Or run in an elevated PowerShell prompt:
-     Import-Certificate -FilePath .\LiveBarDynamicDesktop_1.0.2.0_x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
-2. Double-click LiveBarDynamicDesktop_1.0.2.0_x64.msix to install via Windows App Installer, or run:
-     Add-AppxPackage .\LiveBarDynamicDesktop_1.0.2.0_x64.msix
+     Import-Certificate -FilePath .\LiveBarDynamicDesktop_1.0.3.0_x64.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+2. Double-click LiveBarDynamicDesktop_1.0.3.0_x64.msix to install via Windows App Installer, or run:
+     Add-AppxPackage .\LiveBarDynamicDesktop_1.0.3.0_x64.msix
 3. Launch "LiveBar – Dynamic Desktop" from the Start Menu.

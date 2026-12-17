@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window
 {
     private const int MinimumWindowWidth = 800;
     private const int MinimumWindowHeight = 600;
+    private const string DefaultStartupSubtitle = "Automatically start LiveBar – Dynamic Desktop when you sign in to Windows.";
     private const uint WmGetMinMaxInfo = 0x0024;
     private const uint WmNcDestroy = 0x0082;
     private static readonly SUBCLASSPROC WindowSubclassCallback = HandleWindowMessage;
@@ -45,7 +46,8 @@ public sealed partial class MainWindow : Window
     private bool _isServiceBusy;
     private bool _isStatusRefreshBusy;
     private bool _isStartupBusy;
-    private bool? _lastStartupApplied;
+    private bool _isStartupSyncBusy;
+    private StartupStatus? _currentStartupStatus;
     private bool _hasPendingSave;
     private string _lastSettingsSnapshot = string.Empty;
     private readonly DispatcherTimer _statusTimer;
@@ -99,9 +101,18 @@ public sealed partial class MainWindow : Window
         _statusTimer.Tick += (_, _) =>
         {
             _ = RefreshOverlayStatusAsync();
+            _ = RefreshStartupStateFromWindowsAsync();
             RefreshExternalSettings();
         };
         _statusTimer.Start();
+
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated)
+            {
+                _ = RefreshStartupStateFromWindowsAsync();
+            }
+        };
 
         Closed += (_, _) =>
         {
@@ -314,8 +325,7 @@ public sealed partial class MainWindow : Window
         {
             _isLoading = prevLoading;
         }
-        if (_lastStartupApplied != _settings.LaunchOnStartup)
-            _ = SyncStartupRegistrationAsync(persist: false);
+        _ = RefreshStartupStateFromWindowsAsync();
     }
 
     private bool SaveCurrentSettings(bool applyAccent = false, bool applyWeather = false)
@@ -547,40 +557,100 @@ public sealed partial class MainWindow : Window
     private async void SettingToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (_isLoading) return;
-        if (ReferenceEquals(sender, LaunchStartupToggle)) await SyncStartupRegistrationAsync(persist: true);
+        if (ReferenceEquals(sender, LaunchStartupToggle)) await SyncStartupRegistrationAsync();
         else SaveCurrentSettings();
     }
 
-    private async Task SyncStartupRegistrationAsync(bool persist)
+    private async Task RefreshStartupStateFromWindowsAsync()
+    {
+        if (_isStartupBusy || _isStartupSyncBusy) return;
+        _isStartupSyncBusy = true;
+        try
+        {
+            StartupStatus status = await AutoStartService.GetStatusAsync();
+            if (!_isStartupBusy)
+            {
+                ApplyStartupStatusToUi(status);
+            }
+        }
+        finally
+        {
+            _isStartupSyncBusy = false;
+        }
+    }
+
+    private void ApplyStartupStatusToUi(StartupStatus status)
+    {
+        _currentStartupStatus = status;
+        bool prevLoading = _isLoading;
+        _isLoading = true;
+        try
+        {
+            if (status.Kind != StartupStateKind.Unavailable)
+            {
+                LaunchStartupToggle.IsOn = status.IsEnabled;
+            }
+            LaunchStartupToggle.IsEnabled = !_isStartupBusy && status.CanToggle;
+            LaunchStartupSubtitleText.Text = string.IsNullOrEmpty(status.Message)
+                ? DefaultStartupSubtitle
+                : status.Message;
+            OpenStartupSettingsLink.Visibility = status.Kind == StartupStateKind.DisabledByUser
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+        finally
+        {
+            _isLoading = prevLoading;
+        }
+
+        if (status.Kind != StartupStateKind.Unavailable && _settings.LaunchOnStartup != status.IsEnabled)
+        {
+            _settings.LaunchOnStartup = status.IsEnabled;
+            if (SharedSettingsStore.Save(_settings))
+            {
+                _lastSettingsSnapshot = System.Text.Json.JsonSerializer.Serialize(_settings);
+            }
+        }
+    }
+
+    private async Task SyncStartupRegistrationAsync()
     {
         if (_isStartupBusy) return;
         bool requested = LaunchStartupToggle.IsOn;
-        bool previous = _settings.LaunchOnStartup;
         _isStartupBusy = true;
         LaunchStartupToggle.IsEnabled = false;
+        ServiceFeedbackText.Visibility = Visibility.Collapsed;
         try
         {
-            bool success = await Task.Run(() => requested
-                ? AutoStartService.EnsureAutoStartRegistered(OverlayExePath)
-                : AutoStartService.DisableAutoStart());
-            if (!success) throw new InvalidOperationException(AutoStartService.LastError ?? "Windows could not change startup.");
-            _settings.LaunchOnStartup = requested;
-            if (persist && !SaveCurrentSettings())
+            StartupStatus status = await AutoStartService.SetEnabledAsync(requested);
+            if (status.Kind == StartupStateKind.Unavailable)
             {
-                _settings.LaunchOnStartup = previous;
-                await Task.Run(() => previous ? AutoStartService.EnsureAutoStartRegistered(OverlayExePath) : AutoStartService.DisableAutoStart());
-                throw new IOException("The startup choice could not be saved. The previous choice was restored.");
+                throw new InvalidOperationException(status.Message ?? AutoStartService.LastError ?? "Windows could not change startup.");
             }
-            _lastStartupApplied = requested;
+
+            ApplyStartupStatusToUi(status);
+
+            if (requested && status.Kind == StartupStateKind.DisabledByUser)
+            {
+                ShowServiceError(status.Message ?? "Startup was disabled in Windows Settings or Task Manager.");
+            }
+            else if (status.IsEnabled != requested && !string.IsNullOrEmpty(status.Message))
+            {
+                ShowServiceError(status.Message);
+            }
         }
         catch (Exception ex)
         {
             _isLoading = true;
-            LaunchStartupToggle.IsOn = _settings.LaunchOnStartup;
+            LaunchStartupToggle.IsOn = _currentStartupStatus?.IsEnabled ?? _settings.LaunchOnStartup;
             _isLoading = false;
             ShowServiceError("Could not change Windows startup: " + ex.Message);
         }
-        finally { _isStartupBusy = false; LaunchStartupToggle.IsEnabled = true; }
+        finally
+        {
+            _isStartupBusy = false;
+            LaunchStartupToggle.IsEnabled = _currentStartupStatus?.CanToggle ?? false;
+        }
     }
 
     private void NotchModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e) => SaveCurrentSettings();
@@ -703,7 +773,12 @@ public sealed partial class MainWindow : Window
     {
         _saveDebounceTimer.Stop();
         _hasPendingSave = false;
-        if (!SharedSettingsStore.Save(new IslandSettings()))
+        var defaults = new IslandSettings();
+        if (PackageIdentityHelper.IsPackaged && _currentStartupStatus.HasValue)
+        {
+            defaults.LaunchOnStartup = _currentStartupStatus.Value.IsEnabled;
+        }
+        if (!SharedSettingsStore.Save(defaults))
         {
             ShowFeedback(ToolsFeedbackText, "Could not save defaults; check access to the settings file");
             return;

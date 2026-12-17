@@ -205,9 +205,9 @@ The Customizer and overlay share `%USERPROFILE%\.windowslive\settings.json`. Set
 
 ## Permissions and privacy
 
-Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details, privacy signals and activity detection depend on the permissions granted and what the source application exposes.
+Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details, privacy signals and activity detection depend on the permissions granted and what the source application exposes. Packaged Microsoft Store builds declare `runFullTrust` (desktop overlay HUD, window bounds and Shell drag-and-drop) and `userNotificationListener` (optional toast notification cards), using `Windows.ApplicationModel.StartupTask` for sign-in startup without restricted virtualization capabilities. See [PRIVACY.md](PRIVACY.md) for details.
 
-The diagnostic log, `app_debug.log`, is written beside the running executable in the source/manual deployment. It may contain application names, notification titles and activity changes. Review and redact sensitive information before sharing logs or screenshots.
+The diagnostic log, `app_debug.log`, is written under `%USERPROFILE%\.windowslive\` in MSIX installations or beside the running executable in source/manual deployments. It may contain application names, notification titles and activity changes. Review and redact sensitive information before sharing logs or screenshots.
 
 Wi-Fi status reflects the computer's own network adapters. LiveBar does not scan the local network or enumerate devices connected to your router.
 
@@ -268,7 +268,7 @@ To remove the manually installed application and its startup entries, run:
 | **Audio** | Core Audio COM | Microphone activity, call detection and volume. |
 | **Windows integration** | Win32 P/Invoke · COM | Window positioning, hit testing, topmost behaviour, capture exclusion and sharing. |
 | **Brightness** | System.Management 9.0.2 · WMI | Brightness on supported displays and drivers. |
-| **Startup** | Current-user registry | Launch at sign-in. |
+| **Startup** | `Windows.ApplicationModel.StartupTask` (MSIX) · Current-user registry (unpackaged) | Launch at sign-in. |
 
 ### Repository structure
 
@@ -319,6 +319,8 @@ Bug reports, feature suggestions, documentation improvements and pull requests a
 | Report a bug | [GitHub Issues](https://github.com/aryandas079/live_bar/issues) |
 | Request a feature | [Open an issue](https://github.com/aryandas079/live_bar/issues/new) |
 | Contribute | [Contribution Guide](CONTRIBUTING.md) |
+| Support | [Support Guide](SUPPORT.md) |
+| Privacy | [Privacy Policy](PRIVACY.md) |
 | Report a vulnerability | [Security Policy](SECURITY.md) |
 | Community guidelines | [Code of Conduct](CODE_OF_CONDUCT.md) |
 

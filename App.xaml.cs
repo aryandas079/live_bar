@@ -10,7 +10,22 @@ public partial class App : Application
     private static Mutex? _singleInstanceMutex;
     private EventWaitHandle? _readySignal;
     private EventWaitHandle? _visibleSignal;
-    private static readonly string LogFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app_debug.log");
+    private static readonly string LogFile = ResolveLogFilePath();
+
+    private static string ResolveLogFilePath()
+    {
+        if (Models.PackageIdentityHelper.IsPackaged)
+        {
+            try
+            {
+                Directory.CreateDirectory(Models.SharedSettingsStore.SettingsDirectory);
+                return Path.Combine(Models.SharedSettingsStore.SettingsDirectory, "app_debug.log");
+            }
+            catch { }
+        }
+
+        return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app_debug.log");
+    }
 
     private static readonly object _logLock = new();
     public static void Log(string message)

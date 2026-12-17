@@ -6,10 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-- Repository community, privacy, support, roadmap, author, issue, pull request, and funding documentation.
+## [1.0.3.0] - 2026-12-17
+
+### Changed
+- Replaced `unvirtualizedResources` and manifest virtualization exclusions with the official `Windows.ApplicationModel.StartupTask` (`desktop:Extension Category="windows.startupTask"`) launching `Overlay\WindowsLive.exe` directly at Windows sign-in for Microsoft Store Policy 10.6.3 compliance.
+- Updated `WindowsLive.WinUI3` to compile its native `Windows.ApplicationModel.StartupTask` service and synchronize the **Launch on Windows Startup** toggle cleanly across `Enabled`, `Disabled`, `DisabledByUser`, `DisabledByPolicy`, and `EnabledByPolicy` states without overriding user choices made in Windows Settings or Task Manager.
+- Preserved current-user registry startup behavior for unpackaged deployments (`install.bat` / source runs) while skipping registry writes when running inside MSIX.
+- Updated MSIX overlay logging (`app_debug.log` under `%USERPROFILE%\.windowslive\`) and `unlock_click.wav` cache paths (`%LOCALAPPDATA%\WindowsLive\`) so the packaged overlay never attempts writes into protected installation directories.
+- Updated `PRIVACY.md`, `README.md`, `SUPPORT.md`, and `StoreRelease/LiveBarDynamicDesktop.readme` to remove restricted capability claims and document verified Store certification notes and support contacts.
 
 ## [1.0.2.0] - 2026-12-16
+
+### Added
+- Repository community, privacy, support, roadmap, author, issue, pull request, and funding documentation.
 
 ### Added
 - Rebranded the companion WinUI 3 app and Microsoft Store listing to **LiveBar – Dynamic Desktop** (`aryandas.LiveBarDynamicDesktop`).

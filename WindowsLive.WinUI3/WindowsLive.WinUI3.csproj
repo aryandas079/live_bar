@@ -38,8 +38,9 @@
   <ItemGroup>
     <Compile Remove="Models\IslandSettings.cs" />
     <Compile Include="..\Models\IslandSettings.cs" Link="Models\IslandSettings.cs" />
+    <Compile Include="..\Models\PackageIdentityHelper.cs" Link="Models\PackageIdentityHelper.cs" />
     <Compile Include="..\Models\OverlayProcessController.cs" Link="Models\OverlayProcessController.cs" />
-    <Compile Include="..\Services\AutoStartService.cs" Link="Services\AutoStartService.cs" />
+    <Compile Include="Services\AutoStartService.cs" />
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 

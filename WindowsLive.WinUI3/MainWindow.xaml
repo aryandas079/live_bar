@@ -194,7 +194,8 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="Launch on Windows Startup" />
-                                        <TextBlock Text="Automatically start LiveBar – Dynamic Desktop when you sign in to Windows." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock x:Name="LaunchStartupSubtitleText" Text="Automatically start LiveBar – Dynamic Desktop when you sign in to Windows." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <HyperlinkButton x:Name="OpenStartupSettingsLink" Content="Open Windows Startup Settings" NavigateUri="ms-settings:startupapps" Visibility="Collapsed" Padding="0,2" FontSize="12" />
                                     </StackPanel>
                                     <ToggleSwitch x:Name="LaunchStartupToggle" Grid.Column="1" OnContent="On" OffContent="Off" Toggled="SettingToggle_Toggled" />
                                 </Grid>

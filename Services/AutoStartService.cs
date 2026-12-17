@@ -2,10 +2,11 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
+using WindowsLive.Models;
 
 namespace WindowsLive.Services;
 
-/// <summary>Registers the notch itself for the current user's next sign-in.</summary>
+/// <summary>Registers the unpackaged notch itself for the current user's next sign-in.</summary>
 public static class AutoStartService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -15,6 +16,13 @@ public static class AutoStartService
 
     public static bool EnsureAutoStartRegistered(string? executablePath = null)
     {
+        if (PackageIdentityHelper.IsPackaged)
+        {
+            LastError = null;
+            Log?.Invoke("AutoStartService: packaged under MSIX; startup is managed by Windows StartupTask.");
+            return true;
+        }
+
         try
         {
             string exe = Path.GetFullPath(executablePath ?? Path.Combine(AppContext.BaseDirectory, "WindowsLive.exe"));
@@ -41,6 +49,13 @@ public static class AutoStartService
 
     public static bool DisableAutoStart()
     {
+        if (PackageIdentityHelper.IsPackaged)
+        {
+            LastError = null;
+            Log?.Invoke("AutoStartService: packaged under MSIX; startup is managed by Windows StartupTask.");
+            return true;
+        }
+
         try
         {
             using (var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, true))
@@ -64,6 +79,7 @@ public static class AutoStartService
 
     public static bool IsRegistered(string executablePath)
     {
+        if (PackageIdentityHelper.IsPackaged) return false;
         using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
         return string.Equals(key?.GetValue("WindowsLive") as string,
             $"\"{Path.GetFullPath(executablePath)}\"", StringComparison.OrdinalIgnoreCase);
