@@ -54,13 +54,9 @@ Music, calls, notifications, timers and system activity — all within reach.
 
 ## Overview
 
-LiveBar puts a small, animated notch at the top of your desktop. Hover to open the current activity, control playback, check a timer or respond to a call. Drop files onto the notch to keep them on the shelf or open the Windows share sheet.
+LiveBar puts a small, animated notch at the top of your desktop. Hover over it to open the current activity, control playback, check a timer or respond to a call, and drop files onto it to keep them on the shelf or share them with the Windows share sheet.
 
-LiveBar brings important desktop activities together in a compact, animated notch at the top of your screen. Instead of switching between applications to check playback, monitor system activity or manage a timer, you can access these controls directly from the notch.
-
-Hover over the notch to reveal activity cards, control music or interact with an incoming call. Drop files onto the shelf to keep them within reach, drag them back out or share them using the Windows share sheet.
-
-LiveBar combines a WPF overlay with a WinUI 3 Customizer, offering configurable appearance and individual activity modules.
+It combines a WPF overlay with a WinUI 3 Customizer, so the appearance and each activity module are configurable.
 
 ## Features
 
@@ -201,7 +197,7 @@ The showcase images combine individual activity cards for presentation. Expand t
 
 The companion **Customizer**, built with WinUI 3, allows you to personalize LiveBar without changing its source code.
 
-- Change notch colors and appearance.
+- Change notch colors, style and appearance.
 - Enable or disable individual activity modules.
 - Configure the weather location and temperature units.
 
@@ -209,7 +205,7 @@ The Customizer and overlay share `%USERPROFILE%\.windowslive\settings.json`. Set
 
 ## Permissions and privacy
 
-Some LiveBar features depend on Windows permissions, system interfaces and information exposed by third-party applications. Notification access, call controls, artwork and activity detection may vary depending on the permissions granted and the source application.
+Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details, privacy signals and activity detection depend on the permissions granted and what the source application exposes.
 
 The diagnostic log, `app_debug.log`, is written beside the running executable in the source/manual deployment. It may contain application names, notification titles and activity changes. Review and redact sensitive information before sharing logs or screenshots.
 
@@ -258,20 +254,6 @@ To remove the manually installed application and its startup entries, run:
 ```powershell
 .\uninstall.bat
 ```
-
-The companion **LiveBar – Dynamic Desktop** app, built with WinUI 3, lets you change colours and notch style, enable individual modules, and set your weather location and temperature units.
-
-**LiveBar – Dynamic Desktop** and the notch share `%USERPROFILE%\.windowslive\settings.json`. Changes apply to the running notch straight away. Weather location and unit changes made inside the notch also return to **LiveBar – Dynamic Desktop**.
-
-## Permissions & privacy
-
-Windows may request notification access or other system information when a related feature is first used. Available artwork, call controls, Clock details and privacy signals depend on the source app and the permissions you grant.
-
-The diagnostic log, `app_debug.log`, is written beside the running executable. It can include application names, notification titles and activity changes. Review it before sharing.
-
-Wi-Fi status reflects this computer's network adapters. LiveBar does not scan the local network or list devices connected to your router.
-
-## Development
 
 ### Technology stack
 
