@@ -4,54 +4,33 @@
 
 # LiveBar
 
-### Dynamic Desktop for Windows 11
-
 **Your desktop. More alive.**
 
-A modern, open-source, Dynamic Island-inspired desktop companion for Windows.
-
-Music, calls, notifications, timers and system activity — all within reach.
-
-<p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/github/v/release/aryandas079/live_bar?style=flat&color=2ea44f" alt="Release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-0078D4?style=flat" alt="License"></a>
-  <img src="https://img.shields.io/badge/Windows-11-0078D4?style=flat" alt="Windows 11">
-  <img src="https://img.shields.io/badge/C%23-14-512BD4?style=flat" alt="C# 14">
-  <img src="https://img.shields.io/badge/.NET-10-512BD4?style=flat" alt=".NET 10">
-  <img src="https://img.shields.io/badge/UI-WPF%20%2B%20WinUI%203-2ea44f?style=flat" alt="WPF + WinUI 3">
-</p>
+An open-source dynamic desktop companion for Windows 11.
+Music, notifications, timers and system activity — all within reach.
 
 <p>
-  <a href="https://github.com/aryandas079/live_bar/releases"><img src="https://img.shields.io/github/downloads/aryandas079/live_bar/total?style=flat&color=0078D4" alt="Downloads"></a>
-  <a href="https://github.com/aryandas079/live_bar/stargazers"><img src="https://img.shields.io/github/stars/aryandas079/live_bar?style=flat&logo=github&color=EAC54F" alt="Stars"></a>
-  <a href="https://github.com/aryandas079/live_bar/issues"><img src="https://img.shields.io/github/issues/aryandas079/live_bar?style=flat&color=2ea44f" alt="Issues"></a>
-  <a href="https://github.com/aryandas079/live_bar/commits/main"><img src="https://img.shields.io/github/last-commit/aryandas079/live_bar?style=flat&color=2ea44f" alt="Last Commit"></a>
+  <a href="https://apps.microsoft.com/detail/9nbmlnrsql3b">
+    <img src="https://get.microsoft.com/images/en-us%20dark.svg" height="48" alt="Get it from Microsoft">
+  </a>
+  &nbsp;
+  <a href="https://github.com/aryandas079/live_bar/releases/latest">
+    <img src="https://img.shields.io/badge/GitHub-Download-24292e?style=for-the-badge&logo=github&logoColor=white" height="48" alt="Download from GitHub">
+  </a>
 </p>
 
-<p>
-  <a href="https://github.com/aryandas079/live_bar/releases/latest"><img src="https://img.shields.io/badge/Download%20LiveBar-0078D4?style=for-the-badge&logo=windows&logoColor=white" alt="Download LiveBar"></a>
-</p>
+[![Release](https://img.shields.io/github/v/release/aryandas079/live_bar?color=2ea44f)](https://github.com/aryandas079/live_bar/releases/latest)
+[![License](https://img.shields.io/badge/License-Apache%202.0-0078D4)](LICENSE)
+[![Windows](https://img.shields.io/badge/Windows-11-0078D4)](https://www.microsoft.com/windows/windows-11)
+[![Stars](https://img.shields.io/github/stars/aryandas079/live_bar?color=EAC54F)](https://github.com/aryandas079/live_bar/stargazers)
 
-<p>
-  <a href="#features">Features</a>
-  &nbsp;·&nbsp;
-  <a href="#get-started">Installation</a>
-  &nbsp;·&nbsp;
-  <a href="#screenshots">Screenshots</a>
-  &nbsp;·&nbsp;
-  <a href="#customization">Customization</a>
-  &nbsp;·&nbsp;
-  <a href="#development">Development</a>
-  &nbsp;·&nbsp;
-  <a href="#community">Community</a>
-</p>
+[Features](#features) · [Installation](#get-started) · [Screenshots](#screenshots) · [Customization](#customization) · [Development](#development)
 
-<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar presentation overview showing music with lyrics, clock and weather, timer controls, an incoming call and an alarm">
+<img src="docs/assets/showcase-activities.png" width="960" alt="LiveBar Showcase">
 
 </div>
 
---- 
-
+---
 ## Overview
 
 LiveBar puts a small, animated notch at the top of your desktop. Hover over it to open the current activity, control playback, check a timer or respond to a call, and drop files onto it to keep them on the shelf or share them with the Windows share sheet.
