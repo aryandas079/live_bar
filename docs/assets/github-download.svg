@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="54" viewBox="0 0 200 54">
+  <rect width="200" height="54" rx="5" fill="#202020"/>
+  <g stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 13v21m-8-8 8 8 8-8"/>
+    <path d="M14 37v5h24v-5"/>
+  </g>
+  <g fill="white" font-family="Segoe UI, Arial, sans-serif">
+    <text x="48" y="20" font-size="12">Download from</text>
+    <text x="48" y="41" font-size="23" font-weight="600">GitHub</text>
+  </g>
+</svg>
